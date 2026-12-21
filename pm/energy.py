@@ -1,10 +1,13 @@
 """How your rated sessions spread over the clock, and which three hours look best."""
+
 from datetime import datetime, timedelta
 
 from pm.tasks import LONG_SESSION_MIN
 
 MIN_SESSIONS = 10
+
 MIN_MINUTES = 300
+
 WIDTH = 3
 
 
