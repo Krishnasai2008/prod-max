@@ -2,8 +2,8 @@
 // Seeds a throwaway database, starts `pm ui` and headless Firefox (WebDriver BiDi, Node's built-in
 // WebSocket), clicks through the screens, and exits non-zero if any check fails. Never touches the
 // real database. Skips (exit 0) when Firefox is not installed. Screenshots go to the printed folder.
-// shortcut: needs Firefox and a free port 8398/9223; not run by the unittest suite, run it by hand
-// after UI changes.
+// Needs Firefox, ps2pdf (ghostscript), pdftoppm (poppler) and the sqlite3 program, and free ports 8398/9223.
+// CI runs it on Linux with UI_SMOKE_REQUIRED=1, which turns the skip into a failure.
 import { execFileSync, spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +16,7 @@ const U = `http://127.0.0.1:${PORT}`;
 const dir = mkdtempSync(join(tmpdir(), "pm-ui-smoke-"));
 const env = { ...process.env, PM_DB: join(dir, "pm.db") };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const inDays = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const pm = (...args) => execFileSync("uv", ["run", "pm", ...args], { cwd: ROOT, env, encoding: "utf8" }).trim();
 let failed = 0;
 const check = (name, ok, extra = "") => {
@@ -27,7 +28,7 @@ try {
   execFileSync("firefox", ["--version"], { stdio: "ignore" });
 } catch {
   console.log("skip: firefox is not installed");
-  process.exit(0);
+  process.exit(process.env.UI_SMOKE_REQUIRED ? 1 : 0);
 }
 
 const children = [];
@@ -161,7 +162,7 @@ async function main() {
   await until(`!!document.querySelector('form[data-act="add"]')`);
   const before = await state("s.tasks.length");
   await js(`(() => { const f = document.querySelector('form[data-act="add"]');
-    f.title.value = "New from page"; f.est.value = "2h"; f.due.value = "+4"; f.requestSubmit(); f.requestSubmit(); })()`);
+    f.title.value = "New from page"; f.est.value = "2h"; f.due.value = "${inDays(4)}"; f.requestSubmit(); f.requestSubmit(); })()`);
   check("add (double submit adds one)", await until(`${text}.includes("New from page")`) && (await state("s.tasks.length")) === before + 1);
   await js(`(() => { const f = document.querySelector('form[data-act="add"]'); f.title.value = "Bad"; f.est.value = "soon"; f.requestSubmit(); })()`);
   check("bad input toasts", await until(`/bad duration/.test(document.querySelector('#toast').textContent)`));
@@ -185,6 +186,9 @@ async function main() {
   check("cancel", await until(`!document.querySelector('form[data-act="save"]')`));
   await js(`window.confirm = () => true; document.querySelector('button[data-act="drop"][data-id="${newId}"]').click()`);
   check("drop", await until(`!${text}.includes("Renamed")`));
+  await js(`document.querySelector('#toast button').click()`);
+  check("undo brings it back", await until(`${text}.includes("Renamed")`));
+  pm("drop", newId);
   pm("done", "3");
   await js(refreshNow);
   check("a task finished in the terminal shows in Recently finished", await until(`[...document.querySelectorAll('#screen li')].some(li => li.textContent.includes("DBMS quiz"))`));
@@ -240,7 +244,7 @@ async function main() {
   check("a topic shows the parts of its mastery", await js(`["memory", "understanding", "application"].every(n => [...document.querySelectorAll('#screen .facet-name')].some(e => e.textContent === n))`));
   check("calibration counts the reviews", await js(`${text}.includes("3 reviews")`));
   await js(`(() => { const f = document.querySelector('form[data-act="addTopic"]');
-    f.name.value = "tlb"; f.course.value = "os"; f.course.dispatchEvent(new Event("input", {bubbles: true})); f.exam.value = "+12";
+    f.name.value = "tlb"; f.course.value = "os"; f.course.dispatchEvent(new Event("input", {bubbles: true})); f.exam.value = "${inDays(12)}";
     [...f.needs.options].find(o => o.value === "paging").selected = true; f.requestSubmit(); })()`);
   check("add topic with a prerequisite draws the graph", await until(`!!document.querySelector('#screen .graph svg') && ${text}.includes("tlb")`));
   check("graph marks the next pick", await js(`!!document.querySelector('#screen .graph svg g.next')`));
@@ -432,14 +436,23 @@ async function main() {
 
   // --- Settings ---
   await go("/#/settings");
-  check("settings lists every setting", await until(`document.querySelectorAll('#screen form[data-act="save"]').length >= 8`));
-  await js(`(() => { const f = [...document.querySelectorAll('#screen form[data-act="save"]')].find(f => f.key.value === "peak");
-    f.value.value = "25-30"; f.requestSubmit(); })()`);
+  check("settings shows its groups", await until(`["Your day", "Folders and courses", "Language model", "Notes site"].every(t => ${text}.includes(t))`));
+  const setPeak = (value) => js(`(() => { const f = document.querySelector('#setting-peak'); f.value = "${value}"; f.form.requestSubmit(); })()`);
+  await setPeak("25-30");
   check("a bad peak is refused", await until(`/expected a range/.test(document.querySelector('#toast').textContent)`) && /09-12/.test(pm("today")));
-  await js(`(() => { const f = [...document.querySelectorAll('#screen form[data-act="save"]')].find(f => f.key.value === "peak");
-    f.value.value = "10-13"; f.requestSubmit(); })()`);
+  await setPeak("10-13");
   check("a good peak is saved", await until(`/saved/.test(document.querySelector('#toast').textContent)`) && /10-13/.test(pm("today")));
+  await js(`(() => { const f = document.querySelector('#setting-llm_cmd'); f.value = "cat"; f.form.querySelector('button[name="test"]').click(); })()`);
+  check("save and test tries the model", await until(`/it answered: Reply with/.test(document.querySelector('#toast').textContent)`));
+  check("the group that is on stays open", await until(`document.querySelector('details[data-keep="Language model"]').open`));
+  pm("set", "llm_cmd", "");
   pm("set", "peak", "09-12");
+
+  // --- the More menu ---
+  await js(`document.querySelector('#more summary').click()`);
+  check("More opens", await js(`document.querySelector('#more').open`));
+  await js(`document.querySelector('#more a[data-route="stats"]').click()`);
+  check("More goes there, closes and says where you are", await until(`location.hash === "#/stats" && !document.querySelector('#more').open && document.querySelector('#more summary').textContent === "Stats"`));
 
   // --- keys ---
   await js(`document.activeElement.blur(); document.dispatchEvent(new KeyboardEvent("keydown", {key: "1"}))`);

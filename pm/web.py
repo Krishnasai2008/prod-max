@@ -3,6 +3,7 @@ import json
 import os
 import re
 import socket
+import sqlite3
 import traceback
 from collections.abc import Callable, Mapping
 from datetime import datetime
@@ -133,7 +134,11 @@ def make_server(db_path: str | Path, port: int,
                         self._send(400, {"error": "send a json object"}, path)
                         return
             query = {key: values[-1] for key, values in parse_qs(query_string).items()}
-            conn = connect(db_path)
+            try:
+                conn = connect(db_path)
+            except (ValueError, OSError, sqlite3.Error) as e:
+                self._send(503, {"error": f"can't open the database: {e}"}, path)
+                return
             try:
                 status, data = handle(conn, method, path, query, body, now())
             finally:

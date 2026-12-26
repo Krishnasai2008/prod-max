@@ -1383,7 +1383,7 @@ def _run(args, conn, now) -> int:
                 if _ping(url):
                     print(f"pm ui is already running: {url}")
                     return 0
-                raise ValueError(f"port {args.port} is in use; try pm ui --port {args.port + 1}")
+                raise ValueError(f"port {args.port} is in use; try pm ui --port {args.port + 1}") from None
         case "setup":
             if not args.yes and not interactive():
                 raise ValueError("pm setup asks questions, so run it in a terminal, or use pm setup --yes")
@@ -1490,7 +1490,11 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.cmd is None:
         args.cmd = "today"
-    conn = connect(default_path())
+    try:
+        conn = connect(default_path())
+    except (ValueError, OSError, sqlite3.Error) as e:
+        print(f"error: can't open the database {default_path()}: {e}" if not isinstance(e, ValueError) else f"error: {e}", file=sys.stderr)
+        return 1
     try:
         return _run(args, conn, _now())
     except (LookupError, ValueError) as e:

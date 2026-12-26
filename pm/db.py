@@ -122,6 +122,12 @@ CREATE TABLE IF NOT EXISTS suggestions(
   UNIQUE(kind, subject, value));
 CREATE TABLE IF NOT EXISTS versus_days(
   day TEXT PRIMARY KEY, syllabus REAL NOT NULL CHECK(syllabus BETWEEN 0 AND 100));
+CREATE INDEX IF NOT EXISTS sessions_task ON sessions(task_id);
+CREATE INDEX IF NOT EXISTS reviews_item ON reviews(item_id);
+CREATE INDEX IF NOT EXISTS items_topic ON items(topic_id);
+CREATE INDEX IF NOT EXISTS spots_item ON spots(item_id);
+CREATE INDEX IF NOT EXISTS evidence_topic ON evidence(topic_id);
+CREATE INDEX IF NOT EXISTS runs_episode ON runs(episode_id);
 """
 
 # Every graded answer, wherever it is stored: reviews and spot cards stay in their own tables.
@@ -191,6 +197,9 @@ def connect(path: str | Path) -> sqlite3.Connection:
     if str(path) != ":memory:":
         conn.execute("PRAGMA journal_mode=WAL")
     old = conn.execute("PRAGMA user_version").fetchone()[0]
+    if old > VERSION:
+        conn.close()
+        raise ValueError(f"this database was made by a newer pm: update pm by running its install line again ({path})")
     if 0 < old < VERSION and str(path) != ":memory:":  # an upgrade: keep the database as it was, once per version
         try:
             backup(conn, Path(f"{path}.v{old}.bak"))
@@ -277,7 +286,7 @@ def put_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
     if key in ("notes_url", "versus_url") and value:
         parts = urlsplit(value)
         try:
-            parts.port
+            parts.port  # noqa: B018  reading it checks it
         except ValueError:
             raise ValueError(f"{key} must be empty or https://your-site") from None
         if (not value.startswith("https://") or not parts.hostname

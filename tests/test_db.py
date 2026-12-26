@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from pm.db import DEFAULTS, connect, default_path, get_setting, put_setting, set_setting, settings
+from pm.db import DEFAULTS, VERSION, connect, default_path, get_setting, put_setting, set_setting, settings
 
 
 class TestDb(unittest.TestCase):
@@ -217,6 +217,24 @@ class TestDb(unittest.TestCase):
             self.addCleanup(conn.close)
             self.assertIn("energy", {r[1] for r in conn.execute("PRAGMA table_info(sessions)")})
             conn.close()
+
+    def test_a_database_from_a_newer_pm_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "pm.db"
+            conn = connect(path)
+            conn.execute(f"PRAGMA user_version={VERSION + 1}")
+            conn.close()
+            with self.assertRaisesRegex(ValueError, "made by a newer pm: update pm"):
+                connect(path)
+            self.assertFalse(list(Path(d).glob("*.bak")))
+
+    def test_lookups_by_task_item_and_topic_use_an_index(self):
+        conn = connect(":memory:")
+        self.addCleanup(conn.close)
+        for table, column in (("sessions", "task_id"), ("reviews", "item_id"), ("items", "topic_id"),
+                              ("spots", "item_id"), ("evidence", "topic_id"), ("runs", "episode_id")):
+            plan = conn.execute(f"EXPLAIN QUERY PLAN SELECT * FROM {table} WHERE {column}=1").fetchone()["detail"]
+            self.assertIn("USING INDEX", plan, table)
 
     def test_llm_cmd_is_a_command_line_or_empty(self):
         conn = connect(":memory:")

@@ -33,6 +33,24 @@ jobs:
       - run: node --test notes-site/tests/*.test.mjs
       - run: uv run python -m unittest discover -s notes-site/tests
 
+  # Code problems, the shell scripts, every command once, and the app in a real browser.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: uvx ruff@0.15.1 check .
+      - run: shellcheck install.sh notes-site/build.sh scripts/smoke.sh
+      - run: scripts/smoke.sh
+      - run: sudo apt-get update -q && sudo apt-get install -yq ghostscript poppler-utils sqlite3
+      - run: node scripts/ui-smoke.mjs
+        env:
+          UI_SMOKE_REQUIRED: '1'
+
   # The one-line installers on clean machines, uv included, and again over a running pm.
   install:
     strategy:

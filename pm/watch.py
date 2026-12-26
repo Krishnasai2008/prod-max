@@ -132,8 +132,9 @@ def loop(db_path, netrc_path: Path | None = None) -> int:
     seen = ""
     try:
         while True:
-            conn = connect(db_path)
+            conn = None
             try:
+                conn = connect(db_path)
                 now = datetime.now()
                 lines, last_hourly = tick(conn, now, last_hourly, netrc_path)
                 if now.strftime("%H:%M") != seen:  # once a minute, so pm doctor can tell the daemon is alive
@@ -144,7 +145,8 @@ def loop(db_path, netrc_path: Path | None = None) -> int:
             except Exception as error:  # one bad file or reply must not end the daemon; its hourly work waits an hour
                 lines, last_hourly = [f"tick failed: {type(error).__name__}: {error}"], datetime.now()
             finally:
-                conn.close()
+                if conn is not None:
+                    conn.close()
             for line in lines:
                 print(line, flush=True)
             time.sleep(EVERY)
