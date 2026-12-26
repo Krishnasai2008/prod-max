@@ -359,7 +359,6 @@ on purpose: they aren't today's job.
 
 The CLI is quick, but a day has a lot of small clicks in it. `pm ui` starts a local web app that is
 a second front end over the same database. The CLI is unchanged, and you can mix the two freely.
-The [app guide](app-guide.md) goes through every screen, button and key in detail.
 
 ```
 $ pm ui
@@ -371,111 +370,9 @@ It opens the page in your browser (unless you pass `--no-open`), listens on `127
 prints `pm ui is already running: http://127.0.0.1:8321`, opens the page and exits 0. If another
 program has the port, it says `error: port 8321 is in use; try pm ui --port 8322`.
 
-### The screens
-
-**Today** is what you keep open while you work:
-
-- The running timer, with a ticking clock, the first step and your "where you left off" note. Write
-  a pause note and press **Stop**, or press **Done**. The **Stop as…** fold-out records a shorter
-  time for a timer you forgot; it opens itself after 6 hours.
-- With nothing running, one button starts the first task in today's plan.
-- The day meter: time worked today against `hours_per_day`.
-- Today's plan, deep work (under your peak hours) first, then shallow. Each card has `~` minutes for
-  today, the due date, a late-risk bar (green under 20%, orange under 50%, red), `BEHIND` or
-  "start today", the first step, and Start / Log / Done.
-- How many reviews are due.
-
-**Tasks** is the list view:
-
-- An add form with the same formats as `pm add` (`90m`, `1h30m`, `2026-11-20`, `+3`). Course and
-  kind autocomplete from what you already use.
-- Open tasks in deadline order: logged and estimated time, due date, late risk, start-by, and
-  Start / Log / Done / Edit / Drop. Drop asks first. Once time is logged the estimate field is
-  locked, for the [same reason as `pm edit`](#changing-or-dropping-a-task).
-- The last 10 finished tasks with their actual/estimate ratio and whether they were on time or late.
-
-**Review** is where you study:
-
-- One due item at a time: the progress (`3 of 7`), the topic, the title (your prompt, or the file and
-  its locator) and the question when the note has one. The answer is not on the page or in the
-  first request.
-- Set your confidence with the slider or `0`–`9`, then press **Show answer**. The excerpt appears,
-  rendered: Markdown with maths and tables, or a PDF page as an image when `pdftoppm` is installed
-  (its text otherwise). Maths comes from MathJax on a CDN, so the first time it needs the network;
-  offline the TeX stays readable.
-- Four grade buttons, each saying when that grade comes back (`Good · in 3d`), and **Suspend**.
-  After the last item, it compares what you said with what you recalled:
-  `reviewed 7 · recalled 5 · you said 80% on average, recalled 71%`, plus how many new items wait.
-
-**Study** is the overview:
-
-- **Study next** (the same pick as `pm study next`) with its mastery and what it unblocks, then the
-  top 5 ranking.
-- Topics by course, with a prerequisite graph when the course has links and a table with exam,
-  weight, a mastery bar, items and due. Edit a topic's exam and weight here, or add one with its
-  prerequisites.
-- Under each topic's mastery bar, its three parts (a faint bar means thin evidence; a missing part
-  says `no items yet`, `no checks yet` or `no practice yet`) and `covered 9 of 15 sections`; above
-  the topics, a readiness line per course; a **Confident mistakes** card when you have any.
-- The calibration chart with the same numbers in a table under it (and a table per source once you
-  have answers from more than one), and the queue line
-  (`7 due now · 2 new items wait for another day`).
-- **Add items from a file**: give a path, tick sections, and choose or create a topic
-  (see [Adding a whole file](#adding-a-whole-file)).
-
-**Risk** is the same forecast as `pm risk` drawn as a timeline, with two what-if sliders
-(see [Risk in the app](#risk-in-the-app)).
-
-**Stats** draws the stats page's sections — streaks, the heatmap, time, estimates, deadlines, study
-and bugs — locally, without pushing (see [The notes site](#the-notes-site)).
-
-**Bugs** shows totals, bursts, tag filters and the 50 newest episodes, with each episode's runs and
-fix diff (see [Bugs in the app](#bugs-in-the-app)).
-
-**Files** is search with Open, Show in folder and Study this
-(see [Files in the app](#files-in-the-app)).
-
-**Settings** lists every setting with a Save button and the same checks as `pm set`
-(see [Settings in the app](#settings-in-the-app)).
-
-The header always shows the running timer with a Stop button, the overall risk and reviews due, on
-every screen.
-
-The page refreshes after every click, when you switch back to its tab, and every minute, so a timer
-you started with `pm start` in a terminal shows up there. It never wipes what you are typing.
-
-**Exam** (`0`) builds and runs timed mock tests and holds the question bank; see
-[Testing yourself](#testing-yourself). **Practice** (`p`) gives generated problems that the code
-checks; see [Practice](#practice). **Versus** (`v`) is the study scoreboard against friends; see
-[Versus](#versus-studying-against-friends). **Spot** has no key: open it from the Study screen.
-
-### Keys
-
-Not while you are typing in a field:
-
-| Key | Does |
-|---|---|
-| `1` | Today |
-| `2` | Tasks |
-| `3` | Review |
-| `4` | Study |
-| `5` | Risk |
-| `6` | Stats |
-| `7` | Bugs |
-| `8` | Files |
-| `9` | Settings |
-| `0` | Exam |
-| `p` | Practice |
-| `v` | Versus |
-| `/` | jump to Files and focus the search box |
-| `n` | new task |
-| `s` | start the first planned task; while running, jump to the pause note |
-| `?` | help |
-| `Esc` | close help; on Review, back to Today; on Spot, back to Study; on Practice, drop the problem (not while you type an answer) |
-| `n` | on Spot and Practice, after the answer is shown: next |
-
-On the Review screen, before the answer is shown, `0`–`9` set the confidence (`0` is 100%, `7` is
-70%) and `Enter` or `Space` shows the answer. After that, `1`–`4` grade it.
+Every screen, button and key is in the [app guide](app-guide.md); `?` in the app shows the keys. The page refreshes after every
+click, when you switch back to its tab, and every minute, so a timer you started with `pm start` shows up there. It never wipes
+what you are typing.
 
 ### Running it as a service
 
@@ -504,9 +401,7 @@ key that only your account can read, which `pm ui` hands to your browser.
 reviews and tests, not your settings, files or logins. That connection isn't encrypted: somebody on the same Wi-Fi could read along,
 so use it on a network you trust.
 
- It works offline, needs
-nothing beyond `pm`, follows your system's light/dark setting, and under 700 px wide it becomes one
-column, with the nav at the bottom scrolling sideways.
+It works offline, needs nothing beyond `pm`, and follows your system's light/dark setting.
 
 `PM_DB` and `PM_NOW` work with `pm ui` exactly as with every other command (see
 [Trying things safely](#trying-things-safely)).
