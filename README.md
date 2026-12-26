@@ -22,7 +22,8 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/Kri
 
 It needs no administrator, git or Python: it installs [uv](https://docs.astral.sh/uv/), which brings its own Python,
 then `pm`, then asks a few questions (`pm setup`). Every question can be skipped, and you can run `pm setup` again at
-any time. **To update, run the same line again**; your data and settings stay. You get the latest release
+any time. Only curious? `pm demo` opens an example term to look around in.
+**To update, run the same line again**; your data and settings stay. You get the latest release
 ([what changed](CHANGELOG.md)); to go back to an older one, set `PM_VERSION`, like `PM_VERSION=0.18.0`, before the line.
 
 Something not working? `pm doctor` shows what is set up and how to fix what isn't; if that doesn't help,
@@ -36,13 +37,14 @@ pm add "Maths problem set" --est 2h --due fri
 pm                            # what to do today
 pm risk                       # chance each deadline slips, and when to start
 pm start 1                    # and pm stop, pm done 1: this teaches pm how long things take you
-pm ui                         # the same in your browser
+pm app                        # the same in your browser
 ```
 
 - **Time tracking.** It learns how far off your time estimates are, per kind of work.
-- **Deadline risk.** It simulates the chance that each deadline slips and tells you when to start.
+- **Deadline risk.** It simulates the chance that each deadline slips and tells you when to start, and it keeps score of how
+  often it was right (`pm accuracy`).
 - **Daily plan.** It plans your day around your sharpest hours, and knows your days off.
-- **Little typing.** Deadlines come from your calendar (`.ics`), weekly tasks repeat, and flashcards come from Anki or your notes.
+- **Little typing.** Deadlines come from your calendar and move along with it, weekly tasks repeat, and flashcards come from Anki or your notes.
 - **On your phone** at home: scan a code, and your tasks and reviews are there.
 - **Studying.** It schedules spaced-repetition reviews of your own notes, and checks how well you know what you know.
 - **Optional extras**, off until you want them: mock exams, generated practice problems, a study contest with friends.
@@ -72,12 +74,16 @@ LearnHarness's model provider). The daemon also reads your study clock and phone
 
 ```sh
 pm service remove             # stops the background programs
+pm app --remove               # takes the icon away, if you added one
 uv tool uninstall prod-max
 ```
 
 Your database stays until you delete its folder.
 
 ## Development
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says where things are. Trying `pm` out with other people?
+[docs/testing-with-people.md](docs/testing-with-people.md) is a plan for that.
 
 In a clone, `uv run pm <cmd>` runs the code without installing, and `uv tool install --editable .` installs it so that
 your changes take effect at once. Tests: `uv run python -m unittest discover -s tests` (standard library only, plus

@@ -53,7 +53,8 @@ class TestApi(ApiCase):
         body = self.state()
         self.assertEqual(set(body), {"now", "fresh", "running", "tasks", "today", "crunch",
                                      "reviews_due", "new_per_day", "courses", "kinds",
-                                     "llm", "spots", "exam", "lh", "tutor", "learning", "extras"})
+                                     "llm", "spots", "exam", "lh", "tutor", "learning", "extras",
+                                     "guide", "notices", "calendar_new", "demo"})
         self.assertEqual(body["now"], "2026-11-09T10:00:00")
         self.assertIsNone(body["running"])
         self.assertEqual(body["tasks"], [])

@@ -6,12 +6,15 @@ import sys
 from datetime import datetime
 
 from pm import system
-from pm.cli.app import _backup_cmd, _doctor_cmd, _login_cmd, _phone_cmd, _service_cmd, _set_cmd, _setup_cmd, _ui_cmd, _watch_cmd
+from pm.cli.app import (
+    _app_cmd, _backup_cmd, _demo_cmd, _doctor_cmd, _login_cmd, _phone_cmd, _report_cmd, _service_cmd, _set_cmd, _setup_cmd, _ui_cmd,
+    _watch_cmd,
+)
 from pm.cli.common import _now
 from pm.cli.exams import _mock_cmd, _paper_cmd, _practice_cmd, _q_cmd, _template_cmd
 from pm.cli.model import _agent_cmd, _learn_cmd, _lh_cmd, _llm_cmd, _suggest_cmd
 from pm.cli.parser import _parser
-from pm.cli.plan import _bias_cmd, _calendar_cmd, _energy_cmd, _off_cmd, _risk_cmd, _today_cmd
+from pm.cli.plan import _accuracy_cmd, _bias_cmd, _calendar_cmd, _energy_cmd, _off_cmd, _risk_cmd, _today_cmd, _week_cmd
 from pm.cli.study import _card_cmd, _import_cmd, _review_cmd, _spot_cmd, _study_cmd, _topic_cmd
 from pm.cli.tasks import (
     _add_cmd, _done_cmd, _drop_cmd, _edit_cmd, _link_cmd, _log_cmd, _ls_cmd, _reopen_cmd, _start_cmd, _stop_cmd, _time_cmd,
@@ -23,10 +26,10 @@ from pm.db import connect, default_path
 GROUPS = (
     ("Every day", "today add start stop done ls"),
     ("Tasks", "edit log time drop undo reopen link calendar"),
-    ("The plan", "risk bias energy off set"),
+    ("The plan", "risk week accuracy bias energy off set"),
     ("Studying", "topic study card import review spot"),
-    ("The app and the background", "ui phone watch service"),
-    ("Setting up and your data", "setup doctor login backup help"),
+    ("The app and the background", "app ui phone demo watch service"),
+    ("Setting up and your data", "setup doctor login backup report help"),
     ("Exams and practice", "q paper mock practice template"),
     ("Code", "run bugs bug find"),
     ("Notes site and friends", "stats inbox versus"),
@@ -34,7 +37,7 @@ GROUPS = (
 )
 ALIASES = {"delete": "drop", "rm": "drop", "remove": "drop", "list": "ls", "tasks": "ls", "finish": "done", "finished": "done",
            "new": "add", "plan": "today", "next": "today", "settings": "set", "config": "set", "cal": "calendar", "anki": "import",
-           "cards": "card", "app": "ui", "web": "ui", "open": "ui", "holiday": "off", "vacation": "off"}
+           "cards": "card", "web": "app", "open": "app", "example": "demo", "examples": "demo", "holiday": "off", "vacation": "off"}
 
 
 def _overview() -> str:
@@ -46,7 +49,7 @@ def _overview() -> str:
         lines += [f"  {name:<10} {what[name]}" for name in names.split()]
         lines.append("")
     lines += ["Start here:  pm add \"physics lab\" --est 3h --due fri      then  pm start 1  and  pm done 1",
-              "One command: pm help add          Everything in the browser: pm ui"]
+              "One command: pm help add          Everything in the browser: pm app"]
     return "\n".join(lines)
 
 
@@ -68,6 +71,11 @@ def _unknown(word: str) -> str:
 
 COMMANDS = {
     "undo": _undo_cmd,
+    "accuracy": _accuracy_cmd,
+    "week": _week_cmd,
+    "app": _app_cmd,
+    "demo": _demo_cmd,
+    "report": _report_cmd,
     "off": _off_cmd,
     "calendar": _calendar_cmd,
     "card": _card_cmd,

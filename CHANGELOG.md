@@ -16,6 +16,12 @@ one: `pm` keeps a copy from before each upgrade next to it (`pm.db.v15.bak`, say
 - Import, in the More menu: deadlines and days off from a calendar (`pm calendar`), cards from Anki (`pm import`), and files by
   choosing or dropping them. Cards can also be typed (`pm card`, or on Study).
 - `pm` on your phone, on the same Wi-Fi: `pm phone`, or Settings. Off until you turn it on.
+- Follow a calendar's address: a deadline that moves there moves here, new events wait for you or become tasks. Your own
+  deadlines go the other way as an `.ics` file.
+- `pm week`, and Week in the app: what got done and what slipped, and whether the coming days fit.
+- `pm app` opens the app, starting it when needed, and `pm app --add` puts an icon in your applications.
+- `pm demo`, or **look around in an example**: a made-up term to try things in, apart from your own data. First steps on Today.
+- `pm report`: how you use `pm` in a few numbers without names, to paste into feedback. Nothing is sent.
 - A copy of the database every day, the last seven kept; `pm backup --list` and `pm backup --restore DAY`.
 - `pm help` in groups, `pm undo`, suggestions for typos, other words for commands (`pm delete`, `pm list`), and dates like
   `31 dec`, `31/12` and `yesterday`.
@@ -41,6 +47,8 @@ one: `pm` keeps a copy from before each upgrade next to it (`pm.db.v15.bak`, say
   expected to take longer still, and today's remaining hours count.
 - `BEHIND` now means "more likely late than not". While you have fewer than 3 finished tasks, `pm` says its numbers are
   about people in general.
+- `pm accuracy`, and the Risk screen: `pm` keeps its forecasts and shows how many deadlines slipped against how many it
+  expected, and whether its corrected estimates beat yours.
 - The same forecast twice gives the same numbers.
 
 ## 0.17.0

@@ -128,6 +128,10 @@ added #1
 Deadlines that are in a calendar already don't have to be typed. `pm calendar uni.ics` (or the calendar's address) lists the
 events ahead; `--tasks 1,3 --est 2h` adds some of them, and `--off 2` takes the days of one off.
 
+`pm calendar https://… --follow` keeps an eye on it. The background service reads it every three hours: when a deadline moves there,
+the task moves too, unless you gave it a date of your own. New events wait in `pm calendar` and under **Import**, or become tasks by
+themselves with `--est 2h`. An event that disappears changes nothing here. The address is often a secret, so `pm` only ever shows its site.
+
 ### Tracking time
 
 ```
@@ -338,6 +342,26 @@ hours; if your saved value is finer, such as `0.3`, it moves in tenths.
 
 When to look: once a day, or whenever you add a big task. If overall risk climbs above roughly 20%,
 start earlier, raise `hours_per_day` (only if that's realistic), or cut scope.
+
+### Was it right?
+
+A forecast is only worth something if it comes true as often as it says. `pm` keeps each day's chance for every dated task, and
+`pm accuracy` compares the first one it gave with what happened:
+
+```
+$ pm accuracy
+of 14 deadlines, pm expected 3.2 to slip and 4 did
+  when it said 0-20%:  9 tasks, 14% on average, 11% slipped
+  when it said 20-50%:  5 tasks, 39% on average, 60% slipped
+That fits: you can go by the chances it gives.
+how long things take: your guesses were typically 45% off, pm's corrected ones 20% (last 22 finished tasks)
+```
+
+- A deadline counts when its task was finished or its day has passed. Dropped tasks don't count, and a task whose due date you
+  changed is judged from the new date on.
+- From ten deadlines on it gives a verdict. A few more or fewer than expected is luck; it only says **too hopeful** or **too
+  gloomy** when luck hardly explains it.
+- For the last line, each finished task is judged with only what `pm` knew before it.
 
 ## The daily plan
 
@@ -1227,7 +1251,7 @@ Files are retagged automatically when these settings change.
 When the daemon runs, it sends a desktop notification (with `notify-send` on Linux, `osascript` on
 macOS) for any task whose
 **start-by date has arrived** and that you haven't worked on today: "start #1 … today" or
-"behind on #1 …". There's at most one nudge per task per day, and only within `nudge_hours`
+"behind on #1 …", and when a calendar you follow changed something. There's at most one nudge per task per day, and only within `nudge_hours`
 (default `08-22`).
 
 ## The notes site

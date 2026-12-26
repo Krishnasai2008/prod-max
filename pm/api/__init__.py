@@ -3,13 +3,15 @@ import dataclasses
 import random
 from datetime import date, datetime
 
-from pm import bank, lh, mock, spot, suggest, tutor
+from pm import accuracy, bank, feeds, lh, mock, spot, suggest, tutor
 from pm.api.common import Raw, _day, _int, _number, _task_id, _text
 from pm.api.exams import (
     _exam, _mock_json, _mock_new, _mock_save, _practice, _practice_answer, _practice_link, _practice_next, _question_import,
     _question_page, _vary,
 )
-from pm.api.plan import _calendar_add, _calendar_read, _days_off, _forecast, _risk, _stats
+from pm.api.plan import (
+    _accuracy, _calendar_add, _calendar_read, _calendar_sync, _calendars, _days_off, _export, _forecast, _guide, _risk, _stats, _week,
+)
 from pm.api.setup import _check, _login, _settings
 from pm.api.study import (
     _card_add, _deck_add, _deck_read, _excerpt, _items_add, _outline, _page, _review, _review_next, _spot_answer, _spot_make,
@@ -18,7 +20,7 @@ from pm.api.study import (
 from pm.api.tasks import _add, _done, _edit, _finished, _link_json, _log, _start, _stop, _time, _time_set
 from pm.api.learn import CHAT_ID, _chat, _lh, _lh_map, _lh_opening, _lh_state, _topic_query, _tutor, _tutor_questions, _tutor_search
 from pm.api.work import _bug, _bug_tags, _bugs, _files, _versus, _versus_sync
-from pm.db import DEFAULTS, extras, get_setting, put_setting
+from pm.db import DEFAULTS, extras, get_setting, put_setting, set_setting
 from pm.energy import suggest as suggest_peak
 from pm.files import open_file, reveal
 from pm.links import add_link, drop_link, links, open_link
@@ -92,6 +94,10 @@ def state(conn, now: datetime) -> dict:
             "exam": {"open": mock.in_progress(conn)},
             "lh": _lh_state(conn, now),
             "tutor": _tutor(conn, now),
+            "guide": _guide(conn),
+            "notices": feeds.notices(conn),
+            "calendar_new": len(feeds.waiting(conn, now.date())),
+            "demo": get_setting(conn, "demo", "") == "on",
         }
     finally:
         if conn.in_transaction:
@@ -101,8 +107,13 @@ def state(conn, now: datetime) -> dict:
 def _allowed(parts: list[str]) -> str | None:
     match parts:
         case (["api", "ping"] | ["api", "state"] | ["api", "finished"] | ["api", "risk"]
-              | ["api", "stats"] | ["api", "bugs"]):
+              | ["api", "stats"] | ["api", "bugs"] | ["api", "accuracy"] | ["api", "week"] | ["api", "calendars"]
+              | ["api", "deadlines.ics"]):
             return "GET"
+        case ["api", "notices", "clear"] | ["api", "guide", "close"] | ["api", "calendars", "sync"]:
+            return "POST"
+        case ["api", "calendars", feed_id, "drop"]:
+            return "POST" if feed_id.isdigit() else None
         case ["api", "study"] | ["api", "review", "next"] | ["api", "outline"]:
             return "GET"
         case ["api", "items", item_id, "excerpt"] | ["api", "items", item_id, "page.png"]:
@@ -186,7 +197,19 @@ def handle(conn, method: str, path: str, query: dict[str, str], body: dict,
             case ("GET", ["api", "ping"]):
                 return 200, {"pm": True}
             case ("GET", ["api", "state"]):
-                return 200, state(conn, now)
+                found = state(conn, now)
+                accuracy.record(conn, now, [(t["id"], date.fromisoformat(t["due"]), t["p_late"]) for t in found["tasks"] if t["due"]])
+                return 200, found
+            case ("GET", ["api", "accuracy"]):
+                return 200, _accuracy(conn, now)
+            case ("GET", ["api", "week"]):
+                return 200, _week(conn, query, now)
+            case ("POST", ["api", "notices", "clear"]):
+                feeds.clear_notices(conn, _int(body, "up_to", 0, 2**53))
+                return 200, {}
+            case ("POST", ["api", "guide", "close"]):
+                set_setting(conn, "guide", "off")
+                return 200, {}
             case ("GET", ["api", "finished"]):
                 return 200, _finished(conn)
             case ("GET", ["api", "risk"]):
@@ -310,6 +333,15 @@ def handle(conn, method: str, path: str, query: dict[str, str], body: dict,
                 return 200, _deck_read(body)
             case ("POST", ["api", "decks"]):
                 return 200, _deck_add(conn, body, now)
+            case ("GET", ["api", "calendars"]):
+                return 200, _calendars(conn, now)
+            case ("POST", ["api", "calendars", "sync"]):
+                return 200, _calendar_sync(conn, now)
+            case ("POST", ["api", "calendars", feed_id, "drop"]):
+                feeds.unfollow(conn, _task_id(feed_id))
+                return 200, {}
+            case ("GET", ["api", "deadlines.ics"]):
+                return 200, _export(conn, now)
             case ("POST", ["api", "calendar", "read"]):
                 return 200, _calendar_read(conn, body, now)
             case ("POST", ["api", "calendar"]):

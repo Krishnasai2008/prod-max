@@ -298,3 +298,14 @@ test("a forecast made from other people's habits says so until a few tasks are f
   assert.ok(!html({ ...STATE, learning: { done: 3, need: 3 } }).includes("still learning"));
   assert.ok(!html(STATE).includes("still learning"));
 });
+
+test("news, first steps and the look back", () => {
+  const guide = [{ id: "due", done: true }, { id: "timer", done: false }, { id: "finish", done: false }, { id: "bring", done: false }];
+  const state = { ...STATE, notices: [{ id: 4, text: "Essay <moved>" }], calendar_new: 2, guide, learning: { done: 5, need: 3 } };
+  const out = html(state);
+  for (const text of ["Essay &lt;moved&gt;", 'data-id="4"', "2 new events", "First steps", "Look back at your week"]) assert.ok(out.includes(text), text);
+  const phone = html({ ...state, phone: true });
+  assert.ok(!phone.includes("#/import") && !phone.includes("openDemo"));
+  const tuesday = html({ ...state, now: "2026-11-10T10:00:00", guide: null, notices: [], calendar_new: 0 });
+  assert.ok(!tuesday.includes("Look back") && !tuesday.includes("First steps") && !tuesday.includes("News"));
+});

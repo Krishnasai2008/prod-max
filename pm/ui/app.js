@@ -15,8 +15,9 @@ import * as exam from "./exam.js";
 import * as practice from "./practice.js";
 import * as versus from "./versus.js";
 import * as importer from "./importer.js";
+import * as week from "./week.js";
 
-const screens = { today, tasks, review, study, risk, stats, bugs, files, settings, spot, exam, practice, versus, import: importer };
+const screens = { today, tasks, review, study, risk, stats, bugs, files, settings, spot, exam, practice, versus, import: importer, week };
 
 const ROUTE_KEYS = {
   "1": "today",
@@ -32,6 +33,7 @@ const ROUTE_KEYS = {
   p: "practice",
   v: "versus",
   i: "import",
+  w: "week",
 };
 
 const screenEl = document.querySelector("#screen");
@@ -67,6 +69,23 @@ const shared = {
   async fixTime({ id }) {
     tasks.showTime(id);
     go("tasks");
+  },
+  async openDemo(_data, context) {
+    const tab = window.open("", "_blank"); // now, while it is the click's doing: later the browser would block it
+    try {
+      const { url } = await context.api("POST", "/api/demo");
+      if (tab) tab.location = url;
+      else location.assign(url);
+    } catch (error) {
+      tab?.close();
+      throw error;
+    }
+  },
+  async clearNotices({ id }, context) {
+    await context.api("POST", "/api/notices/clear", { up_to: Number(id) });
+  },
+  async closeGuide(_data, context) {
+    await context.api("POST", "/api/guide/close");
   },
   async reload() {}, // the error panel's button: every action ends by loading again
   async stop(_data, context) {
@@ -173,6 +192,7 @@ function renderHeader() {
 /** The optional parts show up once they are turned on or used; what only the computer can do stays off the phone. */
 function renderParts() {
   const on = new Set(state?.extras ?? []);
+  document.querySelector("#demo").hidden = state?.demo !== true;
   for (const el of document.querySelectorAll("[data-extra], [data-pc]")) {
     el.hidden = (el.dataset.extra !== undefined && !on.has(el.dataset.extra)) || (el.dataset.pc !== undefined && state?.phone === true);
   }

@@ -118,7 +118,7 @@ $ pm review
 ## 7. Open the app
 
 ```
-pm ui
+pm app             # pm app --add puts an icon for it in your applications
 ```
 
 The same tasks, timer, plan and reviews in your browser, at `http://127.0.0.1:8321`. Press `?` there
@@ -136,6 +136,8 @@ for the keys. The app and the commands share one database, so mix them freely. T
 | New work arrives | `pm add …` |
 
 ## Try it without touching your real data
+
+`pm demo` opens an example term in the app and throws it away afterwards. For an empty one of your own:
 
 ```
 export PM_DB=/tmp/pm-test.db          # Linux, macOS: a throwaway database for this terminal

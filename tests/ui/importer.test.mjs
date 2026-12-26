@@ -61,3 +61,28 @@ test("a deck goes to a topic that exists, or to a new one", async () => {
   assert.deepEqual(calls.at(-1), ["POST", "/api/decks", { path: "/data/imports/os.apkg", topic_id: 9 }]);
   assert.deepEqual(toasts, ["added 1 card (1 already there)"]);
 });
+
+test("a calendar can be followed, and what was left out is settled", async () => {
+  const url = "https://uni.example/x.ics?token=1";
+  const { ctx, calls, toasts } = fake({ "/api/calendar/read": { events: EVENTS, address: true }, "/api/calendar": { tasks: 0, days: 0, following: true } });
+  await actions.calendarAddress({ source: url }, ctx);
+  assert.ok((await draw(ctx)).includes("keep an eye on this calendar"));
+  await assert.rejects(actions.addEvents({ "as-0": "", "as-1": "" }, ctx), /choose what to add/);
+  await actions.addEvents({ "as-0": "", "as-1": "", follow: "1", auto: " 2h " }, ctx);
+  assert.deepEqual(calls.at(-1)[2], { events: [], follow: url, auto_est: "2h", rest: ["1", "2"] });
+  assert.deepEqual(toasts, ["following the calendar"]);
+});
+
+test("new events of a followed calendar wait here", async () => {
+  const { ctx, calls } = fake({
+    "/api/calendars": { feeds: [{ id: 3, name: "Uni <b>", site: "uni.example", checked: "2026-12-26T09:00:00", error: "no route" }], waiting: [EVENTS[0]] },
+    "/api/calendar": { tasks: 1, days: 0 },
+  });
+  const out = await draw(ctx);
+  for (const text of ["Uni &lt;b&gt;", "read 2026-12-26 09:00", "no route", "1 new event.", "Leave them all out"]) assert.ok(out.includes(text), text);
+  assert.ok(!out.includes("keep an eye on"));
+  await actions.addEvents({ "as-0": "task", "est-0": "1h" }, ctx);
+  assert.deepEqual(calls.at(-1)[2].rest, []);
+  await actions.leaveOut({}, ctx);
+  assert.deepEqual(calls.at(-1)[2], { rest: ["1"] });
+});

@@ -160,6 +160,55 @@ def seen(conn) -> set[str]:
     return {r["uid"] for r in conn.execute("SELECT uid FROM calendar_seen")}
 
 
-def mark(conn, uid: str, now: datetime) -> None:
-    conn.execute("INSERT OR IGNORE INTO calendar_seen(uid, seen) VALUES(?, ?)", (uid, now.isoformat(timespec="seconds")))
+def mark(conn, uid: str, now: datetime, task_id: int | None = None, day: date | None = None) -> bool:
+    """This event is dealt with; task_id and day when it became a task. False when it was marked before."""
+    new = conn.execute("INSERT OR IGNORE INTO calendar_seen(uid, seen) VALUES(?, ?)", (uid, now.isoformat(timespec="seconds"))).rowcount
+    if task_id is not None:
+        conn.execute("UPDATE calendar_seen SET task_id=?, day=? WHERE uid=?", (task_id, day.isoformat(), uid))
+    conn.execute("DELETE FROM calendar_new WHERE uid=?", (uid,))
     conn.commit()
+    return new == 1
+
+
+def name(text: str) -> str | None:
+    """What the calendar calls itself."""
+    found = re.search(r"^X-WR-CALNAME(?:;[^:\r\n]*)?:(.*)$", re.sub(r"\r?\n[ \t]", "", text), re.IGNORECASE | re.MULTILINE)
+    return " ".join(_unescape(found[1]).split())[:80] or None if found else None
+
+
+# --- writing one -----------------------------------------------------------------------------------
+
+_OWN = "@pm.prod-max"
+
+
+def own(uid: str) -> bool:
+    """Whether the event came from write: a calendar that holds pm's own deadlines must not add them again."""
+    return _OWN in uid
+
+
+def _escape(value: str) -> str:
+    return re.sub(r"([\\;,])", r"\\\1", value).replace("\r", "").replace("\n", "\\n")
+
+
+def _fold(line: str) -> str:
+    """At most 75 bytes a line; the rest goes on after a space."""
+    parts, size = [""], 0
+    for ch in line:
+        width = len(ch.encode())
+        if size + width > 74:
+            parts.append(" ")
+            size = 1
+        parts[-1] += ch
+        size += width
+    return "\r\n".join(parts)
+
+
+def write(tasks: list[dict], now: datetime) -> str:
+    """The open deadlines ({id, title, due, start_by, est}) as a calendar file."""
+    stamp = now.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//prod-max//pm//EN", "X-WR-CALNAME:pm deadlines"]
+    for t in tasks:
+        lines += ["BEGIN:VEVENT", f"UID:task-{t['id']}{_OWN}", f"DTSTAMP:{stamp}", f"DTSTART;VALUE=DATE:{t['due']:%Y%m%d}",
+                  f"DTEND;VALUE=DATE:{t['due'] + timedelta(days=1):%Y%m%d}", f"SUMMARY:{_escape(t['title'])}",
+                  f"DESCRIPTION:{_escape(f'Start by {t['start_by']}. Your estimate: {t['est']}.')}", "TRANSP:TRANSPARENT", "END:VEVENT"]
+    return "\r\n".join(_fold(line) for line in [*lines, "END:VCALENDAR"]) + "\r\n"

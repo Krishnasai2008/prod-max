@@ -45,7 +45,7 @@ class TestCliUi(CliCase):
     def test_already_running_opens_the_page_and_exits_zero(self):
         probe = _ping()
         with mock.patch("pm.cli.app.serve", side_effect=OSError), \
-                mock.patch("pm.cli.app.urlopen", probe), \
+                mock.patch("pm.client.urlopen", probe), \
                 mock.patch("pm.cli.app.webbrowser.open") as opened:
             code, out = self.pm("ui")
         self.assertEqual(code, 0)
@@ -59,7 +59,7 @@ class TestCliUi(CliCase):
     def test_already_running_uses_the_custom_port_everywhere(self):
         probe = _ping()
         with mock.patch("pm.cli.app.serve", side_effect=OSError), \
-                mock.patch("pm.cli.app.urlopen", probe), \
+                mock.patch("pm.client.urlopen", probe), \
                 mock.patch("pm.cli.app.webbrowser.open") as opened:
             code, out = self.pm("ui", "--port", "9000")
         self.assertEqual(code, 0)
@@ -80,14 +80,14 @@ class TestCliUi(CliCase):
             answer.__enter__.return_value.read.return_value = b'{"pm": true}'
             refused = HTTPError("http://x", code, "no", {}, None)
             with self.subTest(code=code), mock.patch("pm.cli.app.serve", side_effect=OSError), \
-                    mock.patch("pm.cli.app.urlopen", side_effect=[answer, refused]), mock.patch("pm.cli.app.webbrowser.open"):
+                    mock.patch("pm.client.urlopen", side_effect=[answer, refused]), mock.patch("pm.cli.app.webbrowser.open"):
                 self.assertIn(words, self.pm("ui")[1])
 
     def test_a_taken_port_that_is_not_pm_is_an_error(self):
         for probe in (_ping(b'{"other": true}'), mock.MagicMock(side_effect=OSError)):
             with self.subTest(probe=probe):
                 with mock.patch("pm.cli.app.serve", side_effect=OSError), \
-                        mock.patch("pm.cli.app.urlopen", probe), \
+                        mock.patch("pm.client.urlopen", probe), \
                         mock.patch("pm.cli.app.webbrowser.open"):
                     code, out = self.pm("ui")
                 self.assertEqual(code, 1)

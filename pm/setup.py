@@ -6,7 +6,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from pm import login, service, system, tools
+from pm import launcher, login, service, system, tools
 from pm.db import DEFAULTS, get_setting, put_setting
 from pm.llm import ask as llm_ask
 
@@ -95,6 +95,12 @@ class Setup:
                         print(f"  {line}")
                 except (ValueError, OSError) as e:
                     print(f"  couldn't set up {name}: {e}")
+        if launcher.added() or self.confirm("  Put an icon for pm in your applications?", True):
+            try:
+                launcher.add()  # again too: it moves along when pm did
+                print("  pm is in your applications menu")
+            except ValueError as e:
+                print(f"  {e}")
 
     def programs(self) -> None:
         print("\n4. PDFs")
@@ -216,7 +222,7 @@ class Setup:
             return
         print("\nDone. Next:")
         print('  pm add "Maths problem set" --est 2h --due +3     your first task')
-        print("  pm ui                                            the app, in your browser")
+        print("  pm app                                           the app, in your browser")
         print("  pm doctor                                        what is set up, and how to fix what isn't")
 
 

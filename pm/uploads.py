@@ -1,6 +1,6 @@
 """Files dropped into the app. A browser never says where a file came from, so pm keeps its own copy to review from."""
-import filecmp
 import re
+import secrets
 import time
 from pathlib import Path
 
@@ -19,6 +19,17 @@ def clean_name(name: str) -> str:
     return f"{stem[:120].rstrip()}.{suffix}"
 
 
+def _same(a: Path, b: Path) -> bool:
+    """By what is in them. filecmp.cmp remembers its answers by size and time, and Windows' clock is too coarse for that."""
+    if a.stat().st_size != b.stat().st_size:
+        return False
+    with open(a, "rb") as f, open(b, "rb") as g:
+        while chunk := f.read(1 << 20):
+            if chunk != g.read(1 << 20):
+                return False
+    return True
+
+
 def save(data_dir: Path, name: str, stream, length: int, same: str | None = None, once: bool = False) -> Path:
     """Keep the file under its name. When another file has that name: same='replace' overwrites it (a new version of the
     notes), same='both' picks a free name, and None raises FileExistsError so the person can say. once: only to be read now."""
@@ -32,7 +43,7 @@ def save(data_dir: Path, name: str, stream, length: int, same: str | None = None
                 old.unlink(missing_ok=True)
         same = "replace"
     dest = folder / clean_name(name)
-    part = folder / f".{time.time_ns()}.part"
+    part = folder / f".{secrets.token_hex(8)}.part"
     try:
         with open(part, "xb") as f:
             left = length
@@ -42,7 +53,7 @@ def save(data_dir: Path, name: str, stream, length: int, same: str | None = None
                     raise ValueError("the upload was cut short")
                 f.write(chunk)
                 left -= len(chunk)
-        if dest.exists() and not filecmp.cmp(part, dest, shallow=False):
+        if dest.exists() and not _same(part, dest):
             if same == "both":
                 dest = next(p for n in range(2, 10_000) if not (p := folder / f"{dest.stem} ({n}){dest.suffix}").exists())
             elif same != "replace":

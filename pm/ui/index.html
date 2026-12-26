@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>pm</title>
   <link rel="icon" href="/ui/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/ui/icon-256.png">
   <link rel="manifest" href="/ui/pm.webmanifest">
   <link rel="stylesheet" href="/ui/app.css">
   <link rel="stylesheet" href="/ui/files.css">
@@ -30,6 +31,7 @@
           <a href="#/import" data-route="import" data-pc>Import</a>
           <a href="#/practice" data-route="practice" data-extra="practice" hidden>Practice</a>
           <a href="#/exam" data-route="exam" data-extra="exam" hidden>Exam</a>
+          <a href="#/week" data-route="week">Week</a>
           <a href="#/stats" data-route="stats">Stats</a>
           <a href="#/bugs" data-route="bugs" data-extra="bugs" hidden>Bugs</a>
           <a href="#/versus" data-route="versus" data-extra="versus" hidden>Versus</a>
@@ -43,6 +45,7 @@
     </div>
     <div id="timer-chip" class="chip" hidden></div>
   </header>
+  <p id="demo" class="demo" hidden>These are examples. Try anything: your own tasks are elsewhere, and this disappears when you close it.</p>
   <div id="banner" class="banner" role="alert" hidden></div>
   <main>
     <h1 id="screen-title" class="sr" tabindex="-1">Today</h1>
@@ -65,6 +68,7 @@
       <dt data-extra="practice" hidden><kbd>p</kbd></dt><dd data-extra="practice" hidden>practice</dd>
       <dt data-extra="versus" hidden><kbd>v</kbd></dt><dd data-extra="versus" hidden>versus</dd>
       <dt><kbd>i</kbd></dt><dd>import</dd>
+      <dt><kbd>w</kbd></dt><dd>week</dd>
       <dt><kbd>n</kbd></dt><dd>new task</dd>
       <dt><kbd>s</kbd></dt><dd>start, or the pause note while running</dd>
       <dt><kbd>?</kbd></dt><dd>this help</dd>

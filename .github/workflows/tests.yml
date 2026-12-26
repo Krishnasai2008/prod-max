@@ -97,5 +97,22 @@ jobs:
             curl -fsS -H "Authorization: Bearer $(cat "$LOCALAPPDATA/prod-max/pm.db.key")" http://127.0.0.1:8321/ | grep -qi 'id="nav"'
             for id in UB-Mannheim.TesseractOCR; do winget show --id "$id" -e --accept-source-agreements | grep -a "^Found"; done
           fi
+          pm app --add
+          case "$RUNNER_OS" in  # the icon itself, the way a click opens it, with the service stopped
+            Windows) icon="$APPDATA/Microsoft/Windows/Start Menu/Programs/pm.lnk" ;;
+            macOS) icon="$HOME/Applications/pm.app" ;;
+            Linux) icon="$HOME/.local/share/applications/prod-max.desktop" ;;
+          esac
+          test -e "$icon"
           pm service remove
           pm service status
+          for _ in $(seq 20); do curl -fs http://127.0.0.1:8321/api/ping || break; sleep 1; done
+          case "$RUNNER_OS" in
+            Windows) powershell -NoProfile -Command "Invoke-Item -LiteralPath '$(cygpath -w "$icon")'" ;;
+            macOS) open "$icon" ;;
+            Linux) sh -c "$(sed -n 's/^Exec=//p' "$icon")" ;;
+          esac
+          for _ in $(seq 40); do curl -fs http://127.0.0.1:8321/api/ping && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8321/api/ping
+          pm app --remove
+          test ! -e "$icon"

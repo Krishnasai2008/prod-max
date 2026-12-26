@@ -7,8 +7,11 @@ to tell you which deadlines are in danger.
 
 ## Starting
 
-**What do I do first?** Run `pm ui`, add two or three real tasks with an honest guess and a due date, and press **Start** when
+**What do I do first?** Run `pm app`, add two or three real tasks with an honest guess and a due date, and press **Start** when
 you work on one. That is all it needs. [The quick start](quick-start.md) takes 15 minutes.
+To see it with a month of work in it first, `pm demo` opens an example.
+
+**Can I have an icon for it?** `pm app --add` puts one in your applications menu.
 
 **Must I track every minute?** No. A task finished with roughly the right time teaches it something. Forgot the timer?
 `pm log 3 1h` adds time, and **More** on a task (or `pm time 3`) corrects it.
@@ -29,7 +32,11 @@ them: **Settings → More parts**.
 **A quiz every week?** `pm add "quiz" --est 30m --due fri --repeat weekly`. Finishing it adds the next one.
 
 **Can it read my university's calendar?** Yes: **More → Import** takes an `.ics` file or its address (Moodle, Canvas, Google
-Calendar and others have one). You choose which events become tasks. It reads the calendar when you ask, not by itself.
+Calendar and others have one). You choose which events become tasks. With an
+address it can keep an eye on the calendar: deadlines that move there move here.
+
+**Can I trust the percentages?** `pm accuracy` (or the Risk screen) shows how often it was right about your deadlines. It says so
+once ten of them have passed.
 
 ## Studying
 

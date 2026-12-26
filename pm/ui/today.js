@@ -274,15 +274,63 @@ function welcome(state) {
     `<input id="begin-due" name="due" type="date"></div>` +
     `</div>` +
     `<button type="submit" class="btn btn-primary">Plan my day</button>` +
+    (state.phone ? "" : `<p>Or: <a href="#/import">bring your deadlines from a calendar</a>, or ` +
+      `<button type="button" class="btn btn-small" data-act="openDemo">look around in an example</button></p>`) +
     `<p class="muted">Then: <a href="#/study">flashcards from your notes</a>, <a href="#/files">search your downloads</a>, <a href="#/settings">all settings</a>.</p>` +
     `</form>`
+  );
+}
+
+/** What changed by itself, and what waits for a decision. */
+function news(state) {
+  const notices = state.notices ?? [];
+  const waiting = Number(state.calendar_new ?? 0);
+  const monday = [0, 1].includes(new Date(`${dateOf(state)}T12:00:00`).getDay()); // Sunday and Monday
+  const rows = [];
+  if (waiting && !state.phone) rows.push(`<a href="#/import">${plural(waiting, "new event", "new events")} in your calendar</a>`);
+  if (monday && state.learning?.done) rows.push(`<a href="#/week">Look back at your week, and ahead</a>`);
+  return (
+    (notices.length
+      ? `<section class="card"><h2>News</h2><ul>${notices.map((n) => `<li>${esc(n.text)}</li>`).join("")}</ul>` +
+        `<button type="button" class="btn btn-small" data-act="clearNotices" data-id="${esc(notices.at(-1).id)}">Got it</button></section>`
+      : "") + (rows.length ? `<div class="card row">${rows.join("")}</div>` : "")
+  );
+}
+
+const STEPS = {
+  due: ["Add something with a due date", "tasks", "pm says how likely it is to be late, and when to start."],
+  timer: ["Press Start when you work on it", null, "That is how pm learns how long things take you."],
+  finish: ["Press Done when it is finished", null, "After three finished tasks the forecast is about you."],
+  bring: ["Bring your deadlines or flashcards", "import", "From a university calendar, Anki or your notes."],
+};
+
+/** The first steps, until they are done or closed. */
+function guide(state) {
+  const steps = state.guide;
+  if (!steps || steps.every((step) => step.done)) return "";
+  const next = steps.find((step) => !step.done);
+  const rows = steps
+    .map((step) => {
+      const [title, route, why] = STEPS[step.id] ?? [step.id, null, ""];
+      const name = route && !(state.phone && route === "import") ? `<a href="#/${route}">${esc(title)}</a>` : esc(title);
+      return (
+        `<li${step.done ? ' class="done"' : ""}>${step.done ? '<span aria-hidden="true">✓</span><span class="sr">done: </span>' : '<span aria-hidden="true">○</span>'} ` +
+        `<span>${name}${step === next ? `<br><small class="muted">${esc(why)}</small>` : ""}</span></li>`
+      );
+    })
+    .join("");
+  return (
+    `<section class="card guide"><div class="spread"><h2>First steps</h2>` +
+    `<button type="button" class="btn btn-small" data-act="closeGuide">Close</button></div><ol>${rows}</ol>` +
+    (state.phone ? "" : `<p class="muted">Curious what it looks like after a month? <button type="button" class="btn btn-small" data-act="openDemo">Open an example</button></p>`) +
+    `</section>`
   );
 }
 
 export function html(state) {
   if (!state) return "";
   if (state.fresh) return welcome(state);
-  return timer(state) + studyCard(state) + energyCard(state) + meter(state) + plan(state);
+  return news(state) + guide(state) + timer(state) + studyCard(state) + energyCard(state) + meter(state) + plan(state);
 }
 
 export function warnLong(answer, ctx) {

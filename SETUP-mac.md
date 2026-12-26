@@ -119,6 +119,8 @@ To have it always running instead:
 pm ui --install
 ```
 
+`pm app --add` puts an icon in your applications menu; it starts the app when it isn't running.
+
 Then bookmark `http://127.0.0.1:8321`. It only listens on your own machine. Press `?` in the app for its
 keys.
 

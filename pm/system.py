@@ -122,6 +122,16 @@ def own_group() -> dict:
     return {"start_new_session": True}
 
 
+def background(argv: list[str]) -> subprocess.Popen:
+    """Start one of pm's own programs that goes on after this one ends, without a window."""
+    exe = Path(argv[0])
+    if windows() and exe.with_name("pythonw.exe").is_file():
+        argv = [str(exe.with_name("pythonw.exe")), *argv[1:]]
+    apart = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
+             else {"start_new_session": True})
+    return subprocess.Popen(argv, cwd=Path.home(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **apart)
+
+
 def stop_group(proc: subprocess.Popen) -> None:
     try:
         if os.name == "nt":

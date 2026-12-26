@@ -22,6 +22,8 @@ class TestSetup(unittest.TestCase):
         self.addCleanup(self.c.close)
         for patch in (mock.patch("pm.service.installed", return_value=False),
                       mock.patch("pm.service.install", side_effect=lambda name: [f"started {name}"]),
+                      mock.patch("pm.launcher.added", return_value=False),
+                      mock.patch("pm.launcher.add"),
                       mock.patch("pm.setup.tools.missing", return_value=[]),
                       mock.patch("pm.setup._find", return_value=None)):
             setattr(self, patch.attribute, patch.start())
@@ -47,14 +49,16 @@ class TestSetup(unittest.TestCase):
         return get_setting(self.c, key, "")
 
     def test_enter_all_the_way_through_changes_nothing(self):
-        out = self.run_setup("", "", "", "n", "n", "", "", "")
+        out = self.run_setup("", "", "", "n", "n", "n", "", "", "")
         self.assertIn("Done. Next:", out)
+        self.add.assert_not_called()
         self.assertEqual(self.c.execute("SELECT count(*) FROM settings").fetchone()[0], 0)
         self.install.assert_not_called()
 
     def test_yes_asks_nothing_and_starts_the_background(self):
         self.assertIn("Done. Next:", self.run_setup(yes=True))
         self.assertEqual([c.args[0] for c in self.install.call_args_list], ["pm-watch", "pm-ui"])
+        self.add.assert_called_once_with()
 
     def test_yes_keeps_what_was_set(self):
         put_setting(self.c, "hours_per_day", "6")
@@ -78,7 +82,11 @@ class TestSetup(unittest.TestCase):
 
     def test_a_service_that_fails_does_not_stop_the_setup(self):
         self.install.side_effect = ValueError("install pm first")
-        self.assertIn("couldn't set up pm-watch: install pm first", self.run_setup("y", "n", only="background"))
+        self.assertIn("couldn't set up pm-watch: install pm first", self.run_setup("y", "n", "n", only="background"))
+
+    def test_an_icon_that_fails_does_not_stop_the_setup(self):
+        self.add.side_effect = ValueError("no room")
+        self.assertIn("no room", self.run_setup("n", "n", "y", only="background"))
 
     def test_a_model_is_tried_before_it_is_kept(self):
         out = self.run_setup("no-such-program-xyz", ECHO, only="model")

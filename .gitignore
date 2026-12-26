@@ -19,3 +19,9 @@ docs/superpowers/
 docs/learnharness-handoff.md
 docs/problem-synthesizer.md
 build/
+
+# a database made while trying things out, and its key
+*.db
+*.db.key
+*.db-wal
+*.db-shm

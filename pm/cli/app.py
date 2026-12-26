@@ -1,53 +1,24 @@
 """The app, the background service, settings, setup and backups."""
 import json
+import platform
 import re
+import signal
 import subprocess
 import webbrowser
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.request import Request, urlopen
 
-from pm import copies, key as keys, lh, login as sites, qr, service, system, tools
-from pm.cli.common import _full, _netrc_path, _now
-from pm.db import SEEN, backup, default_path, get_setting, put_setting, set_setting, settings
+from urllib.request import urlopen
+
+from pm import accuracy, copies, demo, launcher, lh, login as sites, qr, service, system, tools
+from pm.client import link as _link, ping as _ping, post as _post
+from pm.cli.common import _full, _netrc_path, _now, _version
+from pm.db import SEEN, backup, default_path, extras, get_setting, put_setting, set_setting, settings
 from pm.files import roots as watch_roots
 from pm.llm import command as llm_command
 from pm.setup import Setup, Stopped, interactive
 from pm.watch import loop, tick
 from pm.web import PORT, serve
-
-
-def _ping(url: str) -> bool:
-    try:
-        with urlopen(f"{url}/api/ping", timeout=2) as response:
-            return json.loads(response.read()) == {"pm": True}
-    except (OSError, ValueError):
-        return False
-
-
-def _post(url: str, route: str, body: dict) -> dict:
-    """Ask the pm ui that is already running."""
-    request = Request(url + route, data=json.dumps(body).encode(), headers={
-        "Content-Type": "application/json", "Authorization": f"Bearer {keys.load(default_path())}"})
-    try:
-        with urlopen(request, timeout=5) as response:
-            return json.loads(response.read())
-    except HTTPError as e:
-        with e:  # it holds the connection
-            answer = e.read()
-        if e.code == 400:
-            raise ValueError(json.loads(answer)["error"]) from None
-        if e.code == 401:
-            raise ValueError(f"the pm ui on {url} uses another database or belongs to someone else: pm ui --port 8322") from None
-        raise ValueError("an older pm ui is still running: pm service restart ui, or stop it where you started it") from None
-    except (OSError, json.JSONDecodeError) as e:
-        raise ValueError(f"pm ui on {url} didn't answer: {e}") from None
-
-
-def _link(url: str) -> str:
-    """A one-time link into it."""
-    return f"{url}/?code={_post(url, '/api/link', {})['code']}"
 
 
 def _backup_cmd(args, conn, now: datetime) -> int | None:
@@ -84,6 +55,34 @@ def _phone_cmd(args, conn, now: datetime) -> int | None:
     print(f"\nScan it with your phone's camera, or open {link}\nThe link works once, for ten minutes; the phone stays connected.")
     print("Both have to be on the same Wi-Fi. If the page doesn't open, allow pm (Python) in this computer's firewall.\n"
           "The connection isn't encrypted: use it on a network you trust, not in a café. Turn it off with pm phone off.")
+
+
+def _show(link: str, no_open: bool = False) -> None:
+    if not no_open and webbrowser.open(link):
+        return
+    if interactive():  # never into a service's log
+        print(f"open {link}\n(that link works once; the browser that opened it stays connected)", flush=True)
+
+
+def _app_cmd(args, conn, now: datetime) -> int | None:
+    if args.add:
+        print(f"pm is in your applications now ({launcher.add()})")
+    elif args.remove:
+        print("the icon is gone" if launcher.remove() else "there was no icon")
+    else:
+        _show(_link(launcher.start(args.port)))
+
+
+def _demo_cmd(args, conn, now: datetime) -> int | None:
+    port = args.port or demo.free_port()
+    url = f"http://127.0.0.1:{port}"
+
+    def ready(link: str) -> None:
+        print(f"an example term, on {url}. Nothing in it touches your own data; it is gone when you press Ctrl-C.", flush=True)
+        _show(link, args.no_open)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)  # closed from outside: still take the folder away
+    with demo.folder(args.folder, now) as path:
+        return serve(path, port, _now, ready, idle=demo.IDLE)
 
 
 def _doctor_cmd(args, conn, now: datetime) -> int | None:
@@ -133,22 +132,16 @@ def _ui_cmd(args, conn, now: datetime) -> int | None:
         return 0
     url = f"http://127.0.0.1:{args.port}"
 
-    def show(link: str) -> None:
-        if not args.no_open and webbrowser.open(link):
-            return
-        if interactive():  # never into a service's log
-            print(f"open {link}\n(that link works once; the browser that opened it stays connected)", flush=True)
-
     def ready(link: str) -> None:
         print(f"pm ui on {url}", flush=True)
-        show(link)
+        _show(link, args.no_open)
 
     try:
         return serve(default_path(), args.port, _now, ready)
     except OSError:
         if _ping(url):
             print(f"pm ui is already running: {url}")
-            show(_link(url))
+            _show(_link(url), args.no_open)
             return 0
         raise ValueError(f"port {args.port} is in use; try pm ui --port {args.port + 1}") from None
 
@@ -175,6 +168,33 @@ def _login_cmd(args, conn, now: datetime) -> int | None:
 def _service_cmd(args, conn, now: datetime) -> int | None:
     for name in [f"pm-{args.which}"] if args.which else list(service.UNITS):
         _service(conn, now, args.action, name)
+
+
+def _report_cmd(args, conn, now: datetime) -> int | None:
+    """Counts only: no titles, courses, paths or addresses, so it can be shown to anybody."""
+    def count(sql: str, *values) -> int:
+        return conn.execute(sql, values).fetchone()[0]
+    since = (now - timedelta(days=13)).date().isoformat()
+    first = conn.execute("SELECT min(created) FROM tasks").fetchone()[0]
+    active = count("SELECT count(DISTINCT day) FROM (SELECT substr(created, 1, 10) AS day FROM tasks UNION ALL SELECT substr(done_at, 1, 10)"
+                   " FROM tasks WHERE done_at IS NOT NULL UNION ALL SELECT substr(start, 1, 10) FROM sessions"
+                   " UNION ALL SELECT substr(ts, 1, 10) FROM reviews) WHERE day >= ?", since)
+    print(f"pm {_version()}, {platform.system()} {platform.release()}, Python {platform.python_version()}")
+    print(f"first task {(now - datetime.fromisoformat(first)).days} days ago, used on {active} of the last 14 days" if first else "no tasks yet")
+    print(f"tasks: {count('SELECT count(*) FROM tasks')} added, {count('SELECT count(*) FROM tasks WHERE done_at IS NOT NULL AND dropped=0')} finished,"
+          f" {count('SELECT count(*) FROM tasks WHERE dropped=1')} dropped, {count('SELECT count(*) FROM tasks WHERE due IS NOT NULL')} with a due date")
+    print(f"time: {count('SELECT count(*) FROM sessions WHERE logged=0')} timers, {count('SELECT count(*) FROM sessions WHERE logged=1')} logged by hand")
+    print(f"study: {count('SELECT count(*) FROM topics')} topics, {count('SELECT count(*) FROM items')} items, {count('SELECT count(*) FROM reviews')} reviews")
+    used = [("repeating tasks", count("SELECT count(*) FROM tasks WHERE repeat IS NOT NULL")), ("days off", count("SELECT count(*) FROM days_off")),
+            ("a calendar", count("SELECT count(*) FROM calendar_seen")), ("a followed calendar", count("SELECT count(*) FROM calendars")),
+            ("file search", count("SELECT count(*) FROM files")), ("the phone", get_setting(conn, "phone", "off") == "on"),
+            ("a model", bool(get_setting(conn, "llm_cmd", ""))), ("a notes site", bool(get_setting(conn, "notes_url", ""))),
+            ("the background service", _daemon_state(conn, now)[0] == "running"), *((name, True) for name in extras(conn))]
+    print("uses: " + (", ".join(name for name, n in used if n) or "nothing else yet"))
+    a = accuracy.measure(conn, now.date())
+    print(f"forecasts: {a.slipped} of {a.n} deadlines slipped, {a.expected:.1f} expected"
+          + (f"; guesses {round(a.yours * 100)}% off, corrected {round(a.pms * 100)}% off" if a.guesses else ""))
+    print("(only counts, and nothing was sent: paste it where you want to)")
 
 
 def _daemon_state(conn, now: datetime) -> tuple[str, str]:

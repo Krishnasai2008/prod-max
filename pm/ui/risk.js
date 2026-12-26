@@ -85,10 +85,10 @@ export function setSliders(fn) {
 }
 
 export async function load(ctx) {
-  const risk = await ctx.api("GET", `/api/risk${query()}`);
+  const [risk, accuracy] = await Promise.all([ctx.api("GET", `/api/risk${query()}`), ctx.api("GET", "/api/accuracy")]);
   current = risk;
   if (view.hours === null) view.hours = risk.set_hours;
-  return { risk };
+  return { risk, accuracy };
 }
 
 function control(name, label, min, max, step, value, readout) {
@@ -117,8 +117,32 @@ export function html(_state, extra) {
     control("hours", "hours a day", fine, "16", fine, hours, hoursText(hours)) +
     control("skip", "lost days", "0", "14", "1", skip, skipText(skip)) +
     `</section>` +
-    `<div id="risk-out">${resultsHtml(risk)}</div>`
+    `<div id="risk-out">${resultsHtml(risk)}</div>` +
+    accuracyHtml(extra.accuracy)
   );
+}
+
+/** How the forecasts turned out: only shown once there is something to compare. */
+export function accuracyHtml(a) {
+  if (!a) return "";
+  const parts = [];
+  if (a.n) {
+    parts.push(
+      `<p>Of ${a.n} ${a.n === 1 ? "deadline" : "deadlines"}, pm expected ${Number(a.expected).toFixed(1)} to slip. ` +
+        `<b>${a.slipped} did.</b> ${esc(a.says)}</p>`,
+      `<table class="accuracy"><thead><tr><th>pm said</th><th>tasks</th><th>on average</th><th>slipped</th></tr></thead><tbody>` +
+        a.bins.map((bin) => `<tr><td>${bin.lo}–${bin.hi}% late</td><td>${bin.n}</td><td>${esc(pct(bin.said))}</td><td>${esc(pct(bin.slipped))}</td></tr>`).join("") +
+        `</tbody></table>`,
+    );
+  }
+  if (a.guesses) {
+    parts.push(
+      `<p>Your guesses are typically <b>${esc(pct(a.yours))}</b> off; after pm's correction, <b>${esc(pct(a.pms))}</b> ` +
+        `<span class="muted">(last ${a.guesses} finished ${a.guesses === 1 ? "task" : "tasks"})</span>.</p>`,
+    );
+  }
+  if (!parts.length) parts.push(`<p class="muted">pm keeps every forecast. Once deadlines have passed, this shows how many slipped against how many it expected.</p>`);
+  return `<section class="card"><h2>How good are these forecasts?</h2>${parts.join("")}</section>`;
 }
 
 export function input(event) {

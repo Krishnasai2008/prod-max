@@ -4,11 +4,11 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from pm import agent, copies, lh, llm, versus
+from pm import accuracy, agent, copies, feeds, lh, llm, versus
 from pm.db import SEEN, connect, get_setting, set_setting
 from pm.files import scan
 from pm.inbox import UNPUSHED, apply as apply_inbox
-from pm.nudge import due, send
+from pm.nudge import awake, due, send
 from pm.risk import forecast
 from pm.stats import fetch_inbox, pull_site, push, save_notes, save_spans, summary_now
 from pm.study import refresh_files
@@ -100,8 +100,12 @@ def tick(conn, now: datetime, last_hourly: datetime | None,
         except ValueError as error:
             lines.append(str(error))
         refresh_files(conn)
+        changed, wrong = feeds.sync(conn, now)  # before the forecast: a deadline may have moved
+        lines.extend(f"calendar: {line}" for line in changed + wrong)
         tasks, _, risks, _ = forecast(conn, now)
-        messages = due(conn, now, tasks, risks)
+        by_id = {t.id: t for t in tasks}
+        accuracy.record(conn, now, [(r.task_id, by_id[r.task_id].due, r.p_late) for r in risks])
+        messages = (changed if awake(conn, now) else []) + due(conn, now, tasks, risks)  # Today keeps what came at night
         send(messages)
         if messages:
             lines.append(f"{len(messages)} nudge{'s' if len(messages) > 1 else ''}")

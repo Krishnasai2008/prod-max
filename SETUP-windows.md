@@ -128,6 +128,8 @@ To have it always running instead:
 pm ui --install
 ```
 
+`pm app --add` puts an icon in your applications menu; it starts the app when it isn't running.
+
 Then bookmark `http://127.0.0.1:8321`, or install it from the browser's menu (Edge: … → More tools → Apps) to get it in the
 Start menu. It only listens on your own machine. Press `?` in the app for its keys.
 
@@ -324,5 +326,5 @@ it had indexed from it.
 **WSL.** `pm` inside WSL follows the [Linux guide](SETUP-linux.md) and has its own separate database. Use one or the
 other; opening files and nudges only work with the Windows one.
 
-**Uninstall.** `pm service remove`, then `uv tool uninstall prod-max`. Your data stays in `%LOCALAPPDATA%\prod-max` until you
+**Uninstall.** `pm service remove`, `pm app --remove`, then `uv tool uninstall prod-max`. Your data stays in `%LOCALAPPDATA%\prod-max` until you
 delete that folder.

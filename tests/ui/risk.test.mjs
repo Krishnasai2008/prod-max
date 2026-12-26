@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  accuracyHtml,
   actions,
   html,
   input,
@@ -48,6 +49,8 @@ const RISK = {
   ],
 };
 
+const ACCURACY = { n: 0, expected: 0, slipped: 0, verdict: "few", says: "", bins: [], guesses: 0, yours: null, pms: null };
+
 function fakeCtx(reply = RISK) {
   const calls = [];
   const patches = [];
@@ -56,7 +59,7 @@ function fakeCtx(reply = RISK) {
     state: {},
     async api(method, path, body) {
       calls.push(body === undefined ? [method, path] : [method, path, body]);
-      return reply;
+      return path === "/api/accuracy" ? ACCURACY : reply;
     },
     patch(id, markup) {
       patches.push([id, markup]);
@@ -80,7 +83,7 @@ test.beforeEach(() => {
 test("load fetches the risk and adopts the setting as the slider start", async () => {
   const { ctx, calls } = fakeCtx();
   const extra = await load(ctx);
-  assert.deepEqual(calls, [["GET", "/api/risk"]]);
+  assert.deepEqual(calls, [["GET", "/api/risk"], ["GET", "/api/accuracy"]]);
   assert.equal(extra.risk, RISK);
   assert.ok(
     html({}, { risk: RISK }).includes(
@@ -213,7 +216,7 @@ test("a what-if view is kept for the next load", async () => {
   await actions.whatif({}, fakeCtx().ctx);
   const { ctx, calls } = fakeCtx();
   await load(ctx);
-  assert.deepEqual(calls, [["GET", "/api/risk?hours=3.5&skip=2"]]);
+  assert.deepEqual(calls, [["GET", "/api/risk?hours=3.5&skip=2"], ["GET", "/api/accuracy"]]);
 });
 
 test("moving only the lost-days slider keeps hours the range can't show", async () => {
@@ -247,7 +250,7 @@ test("reset forgets the what-if and the next load omits hours", async () => {
   actions.reset();
   const { ctx, calls } = fakeCtx();
   await load(ctx);
-  assert.deepEqual(calls, [["GET", "/api/risk"]]);
+  assert.deepEqual(calls, [["GET", "/api/risk"], ["GET", "/api/accuracy"]]);
 });
 
 test("input updates the hours readout and the view", async () => {
@@ -264,7 +267,7 @@ test("input updates the hours readout and the view", async () => {
   assert.equal(output.textContent, "3.5 h a day");
   const { ctx, calls } = fakeCtx();
   await load(ctx);
-  assert.deepEqual(calls, [["GET", "/api/risk?hours=3.5"]]);
+  assert.deepEqual(calls, [["GET", "/api/risk?hours=3.5"], ["GET", "/api/accuracy"]]);
 });
 
 test("input words the lost days", () => {
@@ -286,3 +289,14 @@ test("a saved setting finer than half an hour gets a finer slider, so it isn't s
   assert.ok(out.includes('min="0.1" max="16" step="0.1"'));
 });
 
+
+test("the forecasts are held against what happened", () => {
+  assert.equal(accuracyHtml(undefined), "");
+  assert.ok(accuracyHtml(ACCURACY).includes("pm keeps every forecast"));
+  const out = accuracyHtml({ ...ACCURACY, n: 12, expected: 2.44, slipped: 3, says: "That <fits>",
+    bins: [{ lo: 0, hi: 20, n: 9, said: 0.1, slipped: 0.11 }], guesses: 1, yours: 0.4, pms: 0.13 });
+  assert.ok(out.includes("Of 12 deadlines, pm expected 2.4 to slip."));
+  assert.ok(out.includes("That &lt;fits&gt;"));
+  assert.ok(out.includes("<td>0–20% late</td><td>9</td><td>10%</td><td>11%</td>"));
+  assert.ok(out.includes("last 1 finished task)"));
+});

@@ -3,11 +3,13 @@ import { esc, relDay } from "./lib.js";
 let calendar = null; // the events just read
 let deck = null; // the cards just read: { path, name, count, sample }
 let topics = [];
+let following = { feeds: [], waiting: [] };
 
 export async function load(ctx) {
-  const study = await ctx.api("GET", "/api/study");
+  const [study, calendars] = await Promise.all([ctx.api("GET", "/api/study"), ctx.api("GET", "/api/calendars")]);
+  following = calendars;
   topics = study.topics ?? [];
-  return { topics: topics.map(({ id, name, course }) => ({ id, name, course })), calendar, deck };
+  return { topics: topics.map(({ id, name, course }) => ({ id, name, course })), calendar, deck, following };
 }
 
 /** A box to choose a file, or to drop one on. */
@@ -43,22 +45,54 @@ function eventRow(event, index, today) {
 }
 
 function calendarCard(today) {
-  const events = calendar?.events ?? [];
-  const list = !calendar
+  const source = calendar ?? (following.waiting?.length ? { events: following.waiting, waiting: true } : null);
+  const events = source?.events ?? [];
+  const list = !source
     ? ""
     : events.length
-      ? `<form data-act="addEvents" data-draft><p>${events.length} ${events.length === 1 ? "event" : "events"} ahead. ` +
+      ? `<form data-act="addEvents" data-draft><p>${events.length} ${source.waiting ? "new " : ""}${events.length === 1 ? "event" : "events"}${source.waiting ? "" : " ahead"}. ` +
         `Choose what each one is; a task also needs your estimate.</p>` +
         `<ul class="events">${events.map((event, index) => eventRow(event, index, today)).join("")}</ul>` +
-        `<div class="row"><button type="submit" class="btn btn-primary">Add the chosen ones</button>` +
-        `<button type="button" class="btn" data-act="clearCalendar">Close</button></div></form>`
-      : `<p class="muted">no events ahead in that calendar</p>`;
+        (source.address ? followFields() : "") +
+        `<div class="row"><button type="submit" class="btn btn-primary">${source.address ? "Save" : "Add the chosen ones"}</button>` +
+        (source.waiting
+          ? `<button type="button" class="btn" data-act="leaveOut">Leave them all out</button></div></form>`
+          : `<button type="button" class="btn" data-act="clearCalendar">Close</button></div></form>`)
+      : `<p class="muted">no events ahead in that calendar</p>` +
+        (source.address ? `<form data-act="addEvents" data-draft>${followFields()}<button type="submit" class="btn">Save</button></form>` : "");
   return (
     `<section class="card"><h2>Deadlines from a calendar</h2>` +
     `<p class="muted">Moodle, Canvas, Google Calendar and others can export an .ics file, or give you its address.</p>` +
     fileBox("import-ics", "Calendar file: choose it, or drop it here", ".ics,text/calendar", "calendarFile") +
     `<form data-act="calendarAddress" data-draft class="row"><input name="source" type="url" required aria-label="calendar address" ` +
-    `placeholder="or its address: https://…"><button type="submit" class="btn">Read it</button></form>${list}</section>`
+    `placeholder="or its address: https://…"><button type="submit" class="btn">Read it</button></form>${feedList()}${list}` +
+    `<p class="muted">The other way round: <a href="/api/deadlines.ics" download="pm-deadlines.ics">your deadlines as a calendar file</a>, for Google, Apple or Outlook.</p></section>`
+  );
+}
+
+function followFields() {
+  return (
+    `<div class="field"><label><input type="checkbox" name="follow" value="1" checked> keep an eye on this calendar: a deadline that moves there moves here</label></div>` +
+    `<div class="field"><label for="follow-est">add its new events as tasks by itself, with this estimate</label>` +
+    `<input id="follow-est" name="auto" class="short" placeholder="2h" autocomplete="off"><small class="muted">leave it empty to be asked about each one</small></div>`
+  );
+}
+
+function feedList() {
+  const feeds = following.feeds ?? [];
+  if (!feeds.length) return "";
+  return (
+    `<h3>Following</h3><ul class="events">` +
+    feeds
+      .map(
+        (feed) =>
+          `<li class="event"><div><b>${esc(feed.name)}</b> <span class="muted">${esc(feed.site)}</span><br>` +
+          `<span class="muted">${feed.checked ? `read ${esc(feed.checked.slice(0, 16).replace("T", " "))}` : "not read yet"}</span>` +
+          (feed.error ? `<br><span role="status">${esc(feed.error)}</span>` : "") +
+          `</div><button type="button" class="btn btn-small" data-act="unfollow" data-id="${esc(feed.id)}" data-name="${esc(feed.name)}">Stop following</button></li>`,
+      )
+      .join("") +
+    `</ul><button type="button" class="btn btn-small" data-act="syncCalendars">Look for changes now</button>`
   );
 }
 
@@ -92,7 +126,7 @@ export function html(state, extra = {}) {
 }
 
 async function readCalendar(source, ctx) {
-  calendar = await ctx.api("POST", "/api/calendar/read", { source });
+  calendar = { ...(await ctx.api("POST", "/api/calendar/read", { source })), source };
 }
 
 export const actions = {
@@ -110,20 +144,38 @@ export const actions = {
   },
 
   async addEvents(data, ctx) {
-    const events = (calendar?.events ?? []).flatMap((event, index) => {
+    const shown = calendar?.events ?? following.waiting ?? [];
+    const events = shown.flatMap((event, index) => {
       const as = data[`as-${index}`];
       if (!as) return [];
       const est = String(data[`est-${index}`] ?? "").trim();
       if (as === "task" && !est) throw new Error(`how long will "${event.title}" take? Give it an estimate, like 2h`);
       return [{ uid: event.uid, title: event.title, first: event.first, last: event.last, course: event.course, as, est }];
     });
-    if (!events.length) throw new Error("choose what to add first");
-    const done = await ctx.api("POST", "/api/calendar", { events });
+    const follow = calendar?.address && data.follow ? calendar.source : "";
+    if (!events.length && !follow) throw new Error("choose what to add first");
+    // what was shown and left out isn't offered again when the calendar is followed
+    const rest = follow || !calendar ? shown.filter((event) => !events.some((e) => e.uid === event.uid)).map((event) => event.uid) : [];
+    const done = await ctx.api("POST", "/api/calendar", { events, follow, auto_est: follow ? String(data.auto ?? "").trim() : "", rest });
     calendar = null;
     const said = [];
     if (done.tasks) said.push(`${done.tasks} ${done.tasks === 1 ? "task" : "tasks"}`);
     if (done.days) said.push(`${done.days} ${done.days === 1 ? "day" : "days"} off`);
-    ctx.toast(`added ${said.join(" and ")}`);
+    ctx.toast([said.length ? `added ${said.join(" and ")}` : "", done.following ? "following the calendar" : ""].filter(Boolean).join("; "));
+  },
+
+  async leaveOut(_data, ctx) {
+    await ctx.api("POST", "/api/calendar", { rest: (following.waiting ?? []).map((event) => event.uid) });
+  },
+
+  async unfollow({ id, name }, ctx) {
+    if (!ctx.confirm(`Stop following ${name}? The tasks from it stay.`)) return;
+    await ctx.api("POST", `/api/calendars/${id}/drop`);
+  },
+
+  async syncCalendars(_data, ctx) {
+    const { changed, wrong } = await ctx.api("POST", "/api/calendars/sync");
+    ctx.toast(wrong.length ? wrong[0] : changed ? "there is news: see Today" : "nothing changed");
   },
 
   async deckFile({ file }, ctx) {

@@ -28,7 +28,10 @@ covers the browser app.
 | `pm ls --done` | The last 20 finished or dropped tasks, newest first, with their numbers. |
 | `pm reopen N` | Undoes `pm done` or `pm drop`: the task is open again with its logged time (`reopened #N title`). The next one a repeating task added goes again, unless you worked on it. |
 | `pm undo` | `pm reopen` for the task you finished or dropped last. |
-| `pm calendar FILE\|URL` | Lists the events ahead in an `.ics` calendar, numbered. `--tasks 1,3 --est 2h` adds some as tasks, `--off 2` takes the days of others off. |
+| `pm calendar FILE\|URL` | Lists the events ahead in an `.ics` calendar, numbered. `--tasks 1,3 --est 2h` adds some as tasks, `--off 2` takes the days of others off, `--clear` leaves out the rest for good. |
+| `pm calendar URL --follow [--est 2h]` | Follows the calendar at that address: `pm watch` reads it every three hours. A task made from an event moves with it, unless you changed its due date. With `--est`, new events become tasks of that length; without it they wait. |
+| `pm calendar [--sync] [--unfollow N]` | The calendars you follow, and the events waiting (the numbers work with `--tasks` and `--off`). `--sync` reads them now. |
+| `pm calendar --export FILE` | Writes your open deadlines to an `.ics` file for another calendar. |
 | `pm` | With no command: the same as `pm today`. |
 | `pm help [COMMAND]` | Every command, grouped, or the help of one. Common other words work too: `delete`, `list`, `finish`, `config`. |
 
@@ -39,6 +42,8 @@ covers the browser app.
 | `pm bias` | How far off your estimates are: the median ratio of actual to estimated time, overall and per kind (`x1.40` = things take 40% longer than you think). Before you finish any task it assumes x1.5. |
 | `pm time ID` | The sessions on a task, numbered. `--set 2 1h30m` says how long session 2 really was, `--rm 2` removes it. A timer that ran over 6 hours was probably forgotten: `pm` asks about it when you stop or finish, and doesn't learn from that task until it is corrected or confirmed. |
 | `pm risk` | For each task with a due date: the **chance it's late**, the date you should **start by** (to finish on time 95% of the time) and `BEHIND` when it is more likely late than not. Then the **overall risk**, the chance that *anything* is late. It runs 10,000 simulations, working tasks earliest deadline first at `hours_per_day`, with each task's length scaled by your learned bias. Today counts only for the hours that are left: `hours_per_day` minus what you've worked and about a minute per review, and never past midnight. If you run slow in a simulated week, you run slow on every task of that kind. A task that has overrun its estimate is assumed to need more time, not almost none. |
+| `pm accuracy` | How the forecasts turned out: of the deadlines that have passed, how many `pm` expected to slip and how many did, and how far off your estimates and its corrected ones typically are. See [the usage guide](usage-guide.md#was-it-right). |
+| `pm week [--last \| --back N]` | The week from Monday to Sunday: time worked, finished, slipped, what took longer than you thought. Then what is due until the end of the coming week, against the hours you have. Without an option it is this week from Friday on, else the last one. |
 | `pm off [DAY [LAST]] [--hours N] [--note W] [--rm]` | Days off, or with only N hours. Without a day it lists them; `--rm` makes them normal again. |
 | `pm energy` | Your rated energy by clock hour (from `pm stop --energy`), with the minutes behind each, and after at least 10 rated sessions and 5 hours a suggested 3-hour `peak` (`suggested peak 10-13 (now 09-12): pm set peak 10-13`). Sessions over 6h are left out. |
 | `pm today` | Fills what is left of today's hours (`hours_per_day` minus time worked and reviews) earliest deadline first, using bias-corrected remaining time. Deep work is listed first under your `peak` hours, then shallow work. |
@@ -49,11 +54,13 @@ covers the browser app.
 
 | Command | What it does |
 |---|---|
+| `pm app` | Opens the app, starting it in the background when it isn't running. `--add` puts an icon in your applications menu, `--remove` takes it away. |
+| `pm demo` | Opens an example term in a database of its own, which is deleted when you press Ctrl-C, or after 15 minutes without use. |
 | `pm ui` | Starts the app on `http://127.0.0.1:8321` and opens it in your browser. Ctrl-C stops it. If it's already running there, it prints `pm ui is already running: http://127.0.0.1:8321`, opens the page and exits 0. |
 | `pm ui --port 8399 --no-open` | Starts it on another port (1024–65535) without opening a browser. If another program has the port: `error: port 8399 is in use; try pm ui --port 8400`. |
 | `pm ui --install` | Starts the app in the background, now and at every login (the same as `pm service install ui`). |
 
-Keys, not while typing in a field: `1` Today, `2` Tasks, `3` Review, `4` Study, `5` Risk, `6` Stats, `7` Bugs, `8` Files, `9` Settings, `0` Exam, `p` Practice, `i` Import, `v` Versus, `/` jump to Files and focus the search box, `n` new task, `s` start the first planned task (or, while running, jump to the pause note), `?` help, `Esc` close help. On Review: before the answer is shown, `0`–`9` set the confidence (`0` is 100%, `7` is 70%) and `Enter` or `Space` shows it; then `1`–`4` grade it, and `Esc` goes back to Today.
+Keys, not while typing in a field: `1` Today, `2` Tasks, `3` Review, `4` Study, `5` Risk, `6` Stats, `7` Bugs, `8` Files, `9` Settings, `0` Exam, `p` Practice, `i` Import, `w` Week, `v` Versus, `/` jump to Files and focus the search box, `n` new task, `s` start the first planned task (or, while running, jump to the pause note), `?` help, `Esc` close help. On Review: before the answer is shown, `0`–`9` set the confidence (`0` is 100%, `7` is 70%) and `Enter` or `Space` shows it; then `1`–`4` grade it, and `Esc` goes back to Today.
 
 | `pm phone [on\|off]` | Lets phones on the same Wi-Fi use the app, and prints a code to scan (it works once, for ten minutes; the phone stays connected). `pm ui` has to be running. `off` also forgets the phones. |
 
@@ -66,6 +73,7 @@ The app listens on `127.0.0.1`, refuses requests from other web sites (it checks
 | `pm setup` | A few questions that get `pm` working: your day, folders, the background programs, PDF tools, and optionally a model, your notes site and a scoreboard. Enter keeps what you have, so running it again is safe. `--yes` asks nothing and keeps your answers or the defaults. |
 | `pm login [URL]` | Saves and checks the login of your notes site (`notes_url` when you give no URL) or a scoreboard. |
 | `pm doctor` | What is set up, and the command that fixes what isn't. |
+| `pm report` | How you use `pm`, in counts: days active, tasks, which parts. No titles, courses or folders, and nothing is sent: it is for pasting into feedback. |
 | `pm --version` | The installed version. |
 
 ## Settings

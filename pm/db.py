@@ -14,7 +14,17 @@ CREATE TABLE IF NOT EXISTS tasks(
   first_step TEXT, created TEXT NOT NULL, done_at TEXT,
   dropped INTEGER NOT NULL DEFAULT 0 CHECK(dropped IN (0,1)));
 CREATE TABLE IF NOT EXISTS days_off(day TEXT PRIMARY KEY, hours REAL NOT NULL DEFAULT 0, note TEXT);
-CREATE TABLE IF NOT EXISTS calendar_seen(uid TEXT PRIMARY KEY, seen TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS calendar_seen(uid TEXT PRIMARY KEY, seen TEXT NOT NULL, task_id INTEGER, day TEXT);
+CREATE TABLE IF NOT EXISTS calendars(
+  id INTEGER PRIMARY KEY, source TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+  est_min INTEGER CHECK(est_min > 0), checked TEXT, error TEXT);
+CREATE TABLE IF NOT EXISTS calendar_new(
+  uid TEXT PRIMARY KEY, calendar_id INTEGER NOT NULL REFERENCES calendars(id), title TEXT NOT NULL,
+  first TEXT NOT NULL, last TEXT NOT NULL, all_day INTEGER NOT NULL, course TEXT);
+CREATE TABLE IF NOT EXISTS notices(id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, text TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS forecasts(
+  task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, day TEXT NOT NULL, due TEXT NOT NULL,
+  p_late REAL NOT NULL CHECK(p_late BETWEEN 0 AND 1), PRIMARY KEY(task_id, day));
 CREATE TABLE IF NOT EXISTS sessions(
   id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES tasks(id),
   start TEXT NOT NULL, end TEXT, note TEXT, energy INTEGER CHECK(energy BETWEEN 1 AND 5),
@@ -170,7 +180,7 @@ def _view(conn: sqlite3.Connection, name: str, sql: str) -> None:
         conn.commit()
 
 
-VERSION = 17
+VERSION = 18
 SEEN = "watch_seen"  # internal: when the daemon last ticked (pm doctor reads it)
 
 
@@ -216,6 +226,8 @@ def connect(path: str | Path) -> sqlite3.Connection:
     _add_column(conn, "sessions", "checked", "INTEGER NOT NULL DEFAULT 0 CHECK(checked IN (0,1))")  # 1: the length was confirmed
     _add_column(conn, "tasks", "repeat", "TEXT")  # tasks.REPEATS: finishing it adds the next one
     _add_column(conn, "tasks", "next_id", "INTEGER")  # the one that finishing it added
+    _add_column(conn, "calendar_seen", "task_id", "INTEGER")  # the task made from the event, so it can follow it
+    _add_column(conn, "calendar_seen", "day", "TEXT")  # the due date the calendar had then
     _view(conn, "evidence_v", EVIDENCE_VIEW)
     if old < 9:  # items from before phase 11 get their files tracked, sections still unknown
         conn.execute("INSERT OR IGNORE INTO topic_files(topic_id, path)"

@@ -7,6 +7,7 @@ import secrets
 import socket
 import sqlite3
 import threading
+import time
 import traceback
 from collections.abc import Callable, Mapping
 from datetime import datetime
@@ -17,7 +18,7 @@ from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
 from pm import key as keys
-from pm import qr, uploads
+from pm import demo, qr, uploads
 from pm.api import Raw, handle
 from pm.db import connect, get_setting, set_setting
 
@@ -40,9 +41,9 @@ LOCKED_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><tit
 get in.</p></div></main></body></html>""".encode()
 LOCKED_PHONE = re.sub(rb"<p>In a terminal.*</div>", b"<p>Scan a new code: on the computer, open Settings in pm, or run</p>"
                       b"<p><code>pm phone</code></p></div>", LOCKED_PAGE, flags=re.DOTALL)
-_NAME = re.compile(r"[a-z0-9_-]+\.(html|css|js|svg|webmanifest)")
+_NAME = re.compile(r"[a-z0-9_-]+\.(html|css|js|svg|png|webmanifest)")
 _TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css",
-          ".js": "text/javascript", ".svg": "image/svg+xml",
+          ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png",
           ".webmanifest": "application/manifest+json"}
 
 
@@ -78,9 +79,9 @@ def check(method: str, headers: Mapping[str, str], port: int, address: str = "12
 # What a phone may do: work with tasks and study. Never settings, files, folders or programs of the computer.
 _ID = r"/\d+"
 _PHONE = {
-    "GET": re.compile(r"/api/(?:ping|state|finished|risk|stats|study|lh|exam|versus|(?:review|spot)/next|practice(?:/next)?"
+    "GET": re.compile(r"/api/(?:ping|state|finished|risk|accuracy|week|stats|study|lh|exam|versus|(?:review|spot)/next|practice(?:/next)?"
                       rf"|bugs(?:{_ID})?|tasks{_ID}/time|items{_ID}/(?:excerpt|page\.png)|questions{_ID}/page\.png|mocks{_ID})"),
-    "POST": re.compile(rf"/api/(?:tasks(?:{_ID}/(?:edit|start|log|done|drop|reopen))?|sessions{_ID}(?:/drop)?|stop|energy|cards"
+    "POST": re.compile(rf"/api/(?:tasks(?:{_ID}/(?:edit|start|log|done|drop|reopen))?|sessions{_ID}(?:/drop)?|stop|energy|cards|notices/clear|guide/close"
                        rf"|items{_ID}/(?:review|suspend)|spots{_ID}/answer|practice/answer|topics(?:{_ID}/edit)?"
                        rf"|mocks(?:{_ID}/(?:start|finish|retry|items{_ID}(?:/mark)?))?)"),
 }
@@ -106,6 +107,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, *args):
         self.links = keys.Links()
         self.phones: Phones | None = None
+        self.used = time.monotonic()  # when it was last asked for something
         super().__init__(*args)
 
     def server_bind(self) -> None:
@@ -147,6 +149,7 @@ def make_server(db_path: str | Path, port: int, now: Callable[[], datetime], key
             self._dispatch("HEAD")
 
         def _dispatch(self, method: str) -> None:
+            self.server.used = time.monotonic()
             target = urlsplit(self.path)
             path = target.path
             try:
@@ -169,6 +172,8 @@ def make_server(db_path: str | Path, port: int, now: Callable[[], datetime], key
                     self._send(200, {"code": server.links.new()}, path)
                 elif (method, path) == ("POST", "/api/phone"):
                     self._phone(path)
+                elif (method, path) == ("POST", "/api/demo"):
+                    self._demo(path)
                 elif upload:
                     self._upload(method, path, target.query)
                 elif path.startswith("/api/"):
@@ -274,6 +279,12 @@ def make_server(db_path: str | Path, port: int, now: Callable[[], datetime], key
             host, at = phones.server_address[:2]
             url = f"http://{host}:{at}/?code={phones.links.new()}"
             self._send(200, {"on": True, "url": url, "svg": qr.svg(url)}, path)
+
+        def _demo(self, path: str) -> None:
+            try:
+                self._send(200, {"url": demo.launch()}, path)
+            except (ValueError, OSError) as e:
+                self._send(400, {"error": str(e)}, path)
 
         def _upload(self, method: str, path: str, query_string: str) -> None:
             query = {name: values[-1] for name, values in parse_qs(query_string).items()}
@@ -389,13 +400,23 @@ class Phones:
             done.wait(PHONE_EVERY)
 
 
-def serve(db_path: str | Path, port: int, now: Callable[[], datetime], ready: Callable[[str], None] | None = None) -> int:
-    """ready gets a link that signs a browser in, once the port is ours."""
+def _stop_unused(server: Server, idle: float, done: threading.Event) -> None:
+    while not done.wait(min(idle, 5)):
+        if time.monotonic() - server.used > idle:
+            server.shutdown()
+            return
+
+
+def serve(db_path: str | Path, port: int, now: Callable[[], datetime], ready: Callable[[str], None] | None = None,
+          idle: float | None = None) -> int:
+    """ready gets a link that signs a browser in, once the port is ours. idle: stop after so many seconds without a request."""
     key = keys.load(db_path)
     server = make_server(db_path, port, now, key)
     server.phones = Phones(db_path, port, now, key)
     done = threading.Event()
     threading.Thread(target=server.phones.watch, args=(done,), daemon=True).start()
+    if idle is not None:
+        threading.Thread(target=_stop_unused, args=(server, idle, done), daemon=True).start()
     try:
         if ready is not None:
             ready(f"http://127.0.0.1:{port}/?code={server.links.new()}")

@@ -1205,3 +1205,19 @@ details.card[open] > summary {
     white-space: nowrap; /* a date never breaks in two */
   }
 }
+
+.demo { margin: 0; padding: .5rem 1rem; text-align: center; background: var(--c-accent); color: var(--c-on-accent); }
+.guide ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.guide li { display: flex; gap: .5rem; }
+.guide li.done { opacity: .75; text-decoration: line-through; }
+.accuracy { width: 100%; border-collapse: collapse; }
+.accuracy th, .accuracy td { text-align: left; padding: .3rem .5rem .3rem 0; border-top: 1px solid var(--c-border); }
+.accuracy th { border-top: 0; font-weight: 600; }
+.week-list { margin: 0; padding-left: 1.2rem; }
+.week-days { list-style: none; margin: 1rem 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: .5rem; text-align: center; }
+.week-days li { display: grid; gap: .15rem; }
+.week-days b { font-weight: 600; font-size: .85rem; }
+.week-bar { height: 5rem; display: flex; align-items: flex-end; border-bottom: 1px solid var(--c-border); }
+.week-bar i { display: block; width: 100%; background: var(--c-accent); border-radius: 4px 4px 0 0; }
+.week-list + h3, .row + h3, form + h3, .week-list + .row { margin-top: 1rem; }
+.field > small { display: block; margin-top: .25rem; }

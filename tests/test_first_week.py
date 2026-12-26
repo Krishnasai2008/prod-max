@@ -389,7 +389,7 @@ class TestPhone(Mem):
         events = self.ask(self.port, "POST", "/api/calendar/read", {"source": path}, **auth)[2]["events"]
         chosen = [{**events[0], "as": "task", "est": "3h"}, {**events[2], "as": "off", "est": ""}]
         self.assertEqual(self.ask(self.port, "POST", "/api/calendar", {"events": [{**chosen[0], "est": ""}]}, **auth)[0], 400)
-        self.assertEqual(self.ask(self.port, "POST", "/api/calendar", {"events": chosen}, **auth)[2], {"tasks": 1, "days": 5})
+        self.assertEqual(self.ask(self.port, "POST", "/api/calendar", {"events": chosen}, **auth)[2], {"tasks": 1, "days": 5, "following": False})
         self.assertTrue(self.ask(self.port, "POST", "/api/calendar/read", {"source": path}, **auth)[2]["events"][0]["known"])
 
 

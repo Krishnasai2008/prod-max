@@ -21,9 +21,14 @@ def _window(conn) -> tuple[int, int] | None:
     return (lo, hi) if 0 <= lo < hi <= 24 else None
 
 
-def due(conn, now: datetime, tasks: list[Task], risks: list[TaskRisk]) -> list[str]:
+def awake(conn, now: datetime) -> bool:
+    """Whether now is inside nudge_hours."""
     window = _window(conn)
-    if window is None or not window[0] <= now.hour < window[1]:
+    return window is not None and window[0] <= now.hour < window[1]
+
+
+def due(conn, now: datetime, tasks: list[Task], risks: list[TaskRisk]) -> list[str]:
+    if not awake(conn, now):
         return []
     today = now.date().isoformat()
     try:

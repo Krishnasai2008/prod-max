@@ -21,15 +21,16 @@ courses, topics and tasks.
 9. [Import](#import-key-i)
 10. [Spot](#spot-no-key)
 11. [Risk](#risk-key-5)
-12. [Stats](#stats-key-6)
-13. [Bugs](#bugs-key-7)
-14. [Files](#files-key-8)
-15. [Settings](#settings-key-9)
-16. [Exam](#exam-key-0)
-17. [Practice](#practice-key-p)
-18. [Versus](#versus-key-v)
-19. [What the app cannot do](#what-the-app-cannot-do)
-20. [When something looks wrong](#when-something-looks-wrong)
+12. [Week](#week-key-w)
+13. [Stats](#stats-key-6)
+14. [Bugs](#bugs-key-7)
+15. [Files](#files-key-8)
+16. [Settings](#settings-key-9)
+17. [Exam](#exam-key-0)
+18. [Practice](#practice-key-p)
+19. [Versus](#versus-key-v)
+20. [What the app cannot do](#what-the-app-cannot-do)
+21. [When something looks wrong](#when-something-looks-wrong)
 
 ---
 
@@ -44,7 +45,9 @@ It opens the page in your browser and runs until you press Ctrl-C in that termin
 
 | Command | Does |
 |---|---|
-| `pm ui` | starts the app and opens the page |
+| `pm app` | opens the page, starting the app in the background when it isn't running |
+| `pm app --add` | puts an icon for that in your applications menu (`--remove` takes it away) |
+| `pm ui` | starts the app in this terminal and opens the page |
 | `pm ui --no-open` | starts it without opening the page |
 | `pm ui --port 8322` | uses another port (1024 to 65535) |
 | `pm ui --install` | sets it up as a background service, so it is always running |
@@ -62,7 +65,7 @@ and a task added in the app shows up in `pm ls`.
 **The top bar** has, from left to right:
 
 - **pm**: a link back to Today.
-- **The screen links**: Today, Tasks, Review, Study and Risk, and a **More** menu with Files, Import, Stats and
+- **The screen links**: Today, Tasks, Review, Study and Risk, and a **More** menu with Files, Import, Week, Stats and
   Settings. Practice, Exam, Bugs and Versus join it once you use them or turn them on in Settings.
 - **Two badges**: the overall risk (the chance that any deadline slips) and the number of reviews due.
   Each is hidden when there is nothing to show.
@@ -104,6 +107,7 @@ Keys work when you are not typing in a field.
 | `0` | Exam |
 | `p` | Practice |
 | `i` | Import |
+| `w` | Week |
 | `v` | Versus |
 | `/` | go to Files and put the cursor in the search box |
 | `n` | new task |
@@ -120,7 +124,11 @@ Review, Spot and Practice have their own keys, listed in their sections.
 The screen to keep open while you work.
 
 **The first time**, before you have any task or topic, it asks how many focused hours you get in a day, when you work
-best, and for your first task. Press **Plan my day** and it turns into the screen below. From top to bottom:
+best, and for your first task. Press **Plan my day** and it turns into the screen below. **Look around in an
+example** opens a made-up term in a new tab; it has nothing to do with your own data.
+
+**First steps** stays at the top until three tasks are finished or you close it. **News** says what changed by itself, like a
+deadline that moved in a calendar you follow. From top to bottom:
 
 ### The timer card
 
@@ -438,6 +446,10 @@ or **Study this** on Files.
 
 - **Deadlines from a calendar.** Choose or drop an `.ics` file, or paste the calendar's address. Each event ahead is listed:
   leave it out, add it as a task (with your estimate), or take its days off. Events you added before are marked.
+  - With an address, **keep an eye on this calendar** follows it: when a deadline moves there, the task here moves too (unless you
+    changed its date yourself), and Today says so. New events wait on this screen, or become tasks by themselves when you give an
+    estimate for them. The background service looks every three hours; **Look for changes now** doesn't wait.
+  - **Your deadlines as a calendar file** goes the other way, for Google, Apple or Outlook.
 - **Flashcards from Anki.** Choose an `.apkg` deck or a text file with a question and an answer on each line, check the first few
   cards, and pick a topic. Cards the topic has already are skipped.
 - **Your notes and slides** opens the [dialog above](#add-items-from-a-file).
@@ -492,6 +504,21 @@ While a slider is moved, the overall line also shows the real number, for exampl
 
 If you like the new pace, **Use 5h a day** saves it as your hours a day. It asks first, because
 every forecast and today's plan use that setting.
+
+---
+
+### How good are these forecasts?
+
+`pm` keeps the first forecast it made for each deadline. Once deadlines have passed, this card shows how many it expected to slip
+and how many did, and how far off your estimates and its corrected ones are. [More on this](usage-guide.md#was-it-right).
+
+---
+
+## Week (key `w`)
+
+The last week until Thursday, this one from Friday on; **Earlier** and **Later** go further. It shows the time worked each day, what
+you finished, what took much longer than you thought, and what slipped. Below it is what is due until the end of the coming week, and
+whether that fits in the hours you have. Today links to it on Sundays and Mondays.
 
 ---
 
