@@ -5,7 +5,11 @@ from datetime import datetime
 from pm import system
 from pm.db import get_setting, set_setting
 from pm.risk import TaskRisk
-from pm.tasks import Task, worked_on
+from pm.tasks import Task, running_session, worked_on
+from pm.units import fmt_duration
+
+TIMER_MIN = 240  # ask once about a timer that has run this long
+TIMER = "nudged_timer"  # internal: the start of the last session asked about
 
 
 def _window(conn) -> tuple[int, int] | None:
@@ -42,7 +46,19 @@ def due(conn, now: datetime, tasks: list[Task], risks: list[TaskRisk]) -> list[s
         nudged[str(task.id)] = today
     if messages:
         set_setting(conn, "nudged", json.dumps(nudged))
-    return messages
+    return _forgotten(conn, now) + messages
+
+
+def _forgotten(conn, now: datetime) -> list[str]:
+    running = running_session(conn)
+    if running is None:
+        return []
+    task_id, start = running
+    ran = int((now - start).total_seconds() // 60)
+    if ran < TIMER_MIN or get_setting(conn, TIMER, "") == start.isoformat():
+        return []
+    set_setting(conn, TIMER, start.isoformat())
+    return [f"the timer on #{task_id} has run {fmt_duration(ran)}: still working on it?"]
 
 
 def send(messages: list[str]) -> None:

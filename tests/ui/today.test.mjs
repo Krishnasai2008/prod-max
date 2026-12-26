@@ -154,15 +154,15 @@ test("log and done post to their task routes", async () => {
 });
 
 test("a long stop tells you to fix it with stop as", async () => {
-  const ctx = fakeCtx({ long: true, minutes: 420 });
+  const ctx = fakeCtx({ long: true, minutes: 420, task_id: 3 });
   await actions.stop({ note: "", as: "" }, ctx);
-  assert.deepEqual(ctx.toasts, ["that ran 7h; fix it with Stop as next time"]);
+  assert.deepEqual(ctx.toasts, ["that timer ran 7h"]);
 });
 
 test("warnLong toasts exactly once for a long answer", () => {
   const ctx = fakeCtx();
-  warnLong({ long: true, minutes: 420 }, ctx);
-  assert.deepEqual(ctx.toasts, ["that ran 7h; fix it with Stop as next time"]);
+  warnLong({ long: true, minutes: 420, task_id: 3 }, ctx);
+  assert.deepEqual(ctx.toasts, ["that timer ran 7h"]);
 });
 
 test("warnLong stays quiet for a short answer", () => {
@@ -291,4 +291,10 @@ test("done offers an undo", async () => {
   const toasts = [];
   await actions.done({ id: "3" }, { api: async () => ({}), toast: (...args) => toasts.push(args) });
   assert.deepEqual(toasts, [["#3 done", { label: "Undo", act: "reopen", id: "3" }]]);
+});
+
+test("a forecast made from other people's habits says so until a few tasks are finished", () => {
+  assert.ok(html({ ...STATE, learning: { done: 1, need: 3 } }).includes("still learning how long things take you (1 of 3 finished tasks)"));
+  assert.ok(!html({ ...STATE, learning: { done: 3, need: 3 } }).includes("still learning"));
+  assert.ok(!html(STATE).includes("still learning"));
 });

@@ -1,4 +1,5 @@
 import { esc, fmtClock, fmtMin, pct, relDay } from "./lib.js";
+import { sayDone } from "./tasks.js";
 
 function findTask(state, id) {
   return (state.tasks ?? []).find((task) => task.id === id) ?? null;
@@ -87,7 +88,7 @@ function timer(state) {
     (task?.first_step ? `<p class="muted">first step: ${esc(task.first_step)}</p>` : "") +
     (task?.note ? `<p class="muted">where you left off: ${esc(task.note)}</p>` : "") +
     (long ? `<p class="muted">this has run over 6 hours; use "Stop as" if you forgot it</p>` : "") +
-    `<form data-act="stop">` +
+    `<form data-act="stop" data-draft>` +
     `<div class="field">` +
     `<label>pause note <input name="note" maxlength="300" placeholder="where are you leaving off?"></label>` +
     `</div>` +
@@ -205,7 +206,7 @@ function plan(state) {
   if (shallow.length) {
     out += `<h2>Shallow</h2>` + shallow.map(planItem).join("");
   }
-  return out;
+  return out && learning(state) + out;
 }
 
 // the opening message, kept for a textarea when the clipboard refuses it
@@ -253,7 +254,7 @@ function welcome(state) {
   const peak = state.today?.peak ?? "09-12";
   const options = PEAKS.some(([value]) => value === peak) ? PEAKS : [[peak, peak], ...PEAKS];
   return (
-    `<form data-act="begin" class="card welcome">` +
+    `<form data-act="begin" data-draft class="card welcome">` +
     `<h2>Welcome to pm</h2>` +
     `<p class="muted">It learns how long things really take you, and warns you before a deadline is in danger. Two questions and your first task are enough to begin.</p>` +
     `<div class="fields">` +
@@ -285,9 +286,18 @@ export function html(state) {
 }
 
 export function warnLong(answer, ctx) {
-  if (answer?.long) {
-    ctx.toast(`that ran ${fmtMin(answer.minutes)}; fix it with Stop as next time`);
-  }
+  if (!answer?.long) return;
+  ctx.toast(`that timer ran ${fmtMin(answer.minutes)}`, { label: "Correct it", act: "fixTime", id: String(answer.task_id) });
+}
+
+/** Until a few tasks are finished, the forecast is about people in general: say so next to it. */
+export function learning(state) {
+  const { done = 0, need = 0 } = state?.learning ?? {};
+  if (done >= need) return "";
+  return (
+    `<p class="muted">pm is still learning how long things take you (${done} of ${need} finished tasks). ` +
+    `Until then it assumes your estimates run about half over.</p>`
+  );
 }
 
 export const actions = {
@@ -351,7 +361,6 @@ export const actions = {
   },
 
   async done(data, ctx) {
-    await ctx.api("POST", `/api/tasks/${data.id}/done`, undefined);
-    ctx.toast?.(`#${data.id} done`, { label: "Undo", act: "reopen", id: String(data.id) });
+    sayDone(await ctx.api("POST", `/api/tasks/${data.id}/done`, undefined), data.id, ctx);
   },
 };

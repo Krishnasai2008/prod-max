@@ -3,7 +3,10 @@
 // reached it says so in one sentence and the lesson goes on. The only write is POST /api/lh/sync.
 "use strict";
 
+const fs = require("node:fs");
 const http = require("node:http");
+const os = require("node:os");
+const nodePath = require("node:path");
 
 const TAG = /\[pm:topic=(\d+)\]/;
 const MAX_TEXT = 6000;
@@ -23,6 +26,18 @@ function pmUrl() {
   return process.env.PM_URL || "http://127.0.0.1:8321";
 }
 
+// pm's API wants the key that pm keeps next to its database (pm/key.py); without one the request goes out bare
+function pmKey() {
+  const data = process.platform === "win32"
+    ? nodePath.join(process.env.LOCALAPPDATA || nodePath.join(os.homedir(), "AppData", "Local"), "prod-max")
+    : nodePath.join(os.homedir(), ".local", "share", "prod-max");
+  try {
+    return fs.readFileSync(`${process.env.PM_DB || nodePath.join(data, "pm.db")}.key`, "ascii").trim();
+  } catch {
+    return "";
+  }
+}
+
 function request(method, path, timeoutMs, signal) {
   return new Promise((resolve, reject) => {
     let url;
@@ -34,6 +49,8 @@ function request(method, path, timeoutMs, signal) {
     }
     const body = method === "POST" ? "{}" : null;
     const headers = { Accept: "application/json" };
+    const key = pmKey();
+    if (key) headers.Authorization = `Bearer ${key}`;
     if (body !== null) {
       headers["Content-Type"] = "application/json";
       headers["Content-Length"] = Buffer.byteLength(body);

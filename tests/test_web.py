@@ -2,6 +2,7 @@ import contextlib
 import http.client
 import io
 import json
+import os
 import threading
 import unittest
 from datetime import datetime
@@ -9,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from pm import api, web
+from pm import api, key, web
 
 NOW = datetime(2026, 11, 9, 10, 0)
 PORT = 8321
@@ -206,18 +207,83 @@ class TestServer(ServerCase):
         self.assertEqual(self.request("GET", "/api/ping")[0], 200)
 
 
+class TestKey(ServerCase):
+    def setUp(self):
+        super().setUp()
+        self._stop()
+        self.key = key.load(self.db)
+        self.server = web.make_server(self.db, 0, lambda: NOW, self.key)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        self.thread.start()
+
+    def test_without_the_key_nothing_private_answers(self):
+        for method, path, body in (("GET", "/api/state", None), ("POST", "/api/settings", {"key": "llm_cmd", "value": "sh"}),
+                                   ("POST", "/api/link", {}), ("GET", "/api/nothing", None), ("GET", "/etc/passwd", None)):
+            with self.subTest(path=path):
+                self.assertEqual(self.request(method, path, body)[0], 401)
+        self.assertEqual(self.request("GET", "/api/ping")[0], 200)
+        self.assertEqual(self.request("GET", "/ui/app.css")[0], 200)
+        status, _, page = self.request("GET", "/")
+        self.assertEqual(status, 401)
+        self.assertIn(b"pm ui", page)
+
+    def test_a_wrong_key_or_cookie_is_refused(self):
+        for headers in ({"Authorization": "Bearer nope"}, {"Authorization": self.key}, {"Authorization": "Bearer \xe9"},
+                        {"Cookie": f"pm_{self.port}=nope"}, {"Cookie": f"pm_1={self.key}"}, {"Cookie": ";;=,\x01"}):
+            with self.subTest(headers=headers):
+                self.assertEqual(self.request("GET", "/api/state", headers=headers)[0], 401)
+
+    def test_a_program_with_the_key_gets_a_link_that_signs_one_browser_in(self):
+        bearer = {"Authorization": f"Bearer {self.key}"}
+        self.assertEqual(self.request("GET", "/api/state", headers=bearer)[0], 200)
+        code = json.loads(self.request("POST", "/api/link", {}, bearer)[2])["code"]
+        status, headers, _ = self.request("GET", f"/?code={code}")
+        self.assertEqual((status, headers["location"]), (303, "/"))
+        cookie = headers["set-cookie"]
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Lax", cookie)
+        self.assertEqual(self.request("GET", "/", headers={"Cookie": cookie.split(";")[0]})[0], 200)
+        self.assertNotIn("set-cookie", self.request("GET", f"/?code={code}")[1])  # used up
+        self.assertNotIn("set-cookie", self.request("GET", "/?code=guess")[1])
+
+    def test_a_link_stops_working_after_a_while(self):
+        clock = mock.Mock(return_value=0)
+        links = key.Links(clock)
+        code = links.new()
+        clock.return_value = key.LINK_SECONDS + 1
+        self.assertFalse(links.use(code))
+
+    def test_the_key_file_is_private_and_stays_the_same(self):
+        self.assertEqual(key.load(self.db), self.key)
+        path = key.path_of(self.db)
+        if os.name != "nt":
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            path.chmod(0o644)
+            key.load(self.db)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        path.write_text("")
+        with self.assertRaisesRegex(ValueError, "damaged"):
+            key.load(self.db)
+
+
 class TestServe(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.db = Path(tmp.name) / "pm.db"
+
     def test_keyboard_interrupt_returns_zero_and_closes_the_server(self):
         server = mock.MagicMock()
         server.serve_forever.side_effect = KeyboardInterrupt
         with mock.patch("pm.web.make_server", return_value=server):
-            self.assertEqual(web.serve("pm.db", PORT, lambda: NOW), 0)
+            self.assertEqual(web.serve(self.db, PORT, lambda: NOW), 0)
         server.server_close.assert_called_once_with()
 
     def test_a_normal_return_also_closes_the_server(self):
         server = mock.MagicMock()
         with mock.patch("pm.web.make_server", return_value=server):
-            self.assertEqual(web.serve("pm.db", PORT, lambda: NOW), 0)
+            self.assertEqual(web.serve(self.db, PORT, lambda: NOW), 0)
         server.server_close.assert_called_once_with()
 
 

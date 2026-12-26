@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import shlex
 import sqlite3
 import subprocess
@@ -13,11 +14,13 @@ from datetime import date, datetime, timedelta
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from pm.bugs import episodes as bug_episodes
 from pm.bugs import get_episode, record_run, set_tags, summary
 from pm.calibrate import PRIOR, median_ratio, posteriors
+from pm import key as keys
 from pm import login as sites
 from pm import agent, bank, drafts, generators, lh, mock, practice, spot, suggest, templates, service, system, tools, variants, versus
 from pm.grade import number as read_number
@@ -31,7 +34,7 @@ from pm.inbox import BUSY, UNPUSHED, apply as apply_inbox
 from pm.links import add_link, drop_link, get_link, links, open_links, short
 from pm.llm import ask as llm_ask
 from pm.setup import Setup, Stopped, interactive
-from pm.risk import day as risk_day, forecast
+from pm.risk import LEARNED, day as risk_day, forecast
 from pm.snap import diff, snapshot
 from pm.stats import fetch_inbox, push, summary_now
 from pm.evidence import misses, short_label
@@ -39,9 +42,9 @@ from pm.study import (add_item, add_items, add_topic, calibration, calibration_s
                       find_topic, gap, get_item, get_topic, ready_courses, track_file, untrack_file,
                       held, mastery, new_cap, next_topic, queue, rank, record_review, topic_counts,
                       topics, has_item, studyable, remove_item, rename_topic, suspend, topic_items)
-from pm.tasks import (LONG_SESSION_MIN, add_task, done, drop_task, edit_task, finished_ratios,
+from pm.tasks import (add_task, done, drop_session, drop_task, edit_task, finished_ratios,
                       get_task, last_note, log_time, open_tasks, running_task_id, start, stop,
-                      closed_tasks, reopen, running_session)
+                      closed_tasks, last_session, reopen, running_session, sessions, set_session)
 from pm.today import plan_day
 from pm.units import fmt_duration as d
 from pm.units import parse_due, parse_duration
@@ -290,6 +293,21 @@ def _ping(url: str) -> bool:
         return False
 
 
+def _link(url: str) -> str:
+    """A one-time link into the pm ui that is already running."""
+    request = Request(f"{url}/api/link", data=b"{}", headers={
+        "Content-Type": "application/json", "Authorization": f"Bearer {keys.load(default_path())}"})
+    try:
+        with urlopen(request, timeout=5) as response:
+            return f"{url}/?code={json.loads(response.read())['code']}"
+    except HTTPError as e:
+        if e.code == 401:
+            raise ValueError(f"the pm ui on {url} uses another database or belongs to someone else: pm ui --port 8322") from None
+        raise ValueError("an older pm ui is still running: pm service restart ui, or stop it where you started it") from None
+    except (OSError, ValueError, KeyError) as e:
+        raise ValueError(f"pm ui on {url} didn't answer: {e}") from None
+
+
 def _ask_confidence() -> float | None:
     while True:
         try:
@@ -382,6 +400,11 @@ def _parser() -> argparse.ArgumentParser:
     lg = sub.add_parser("log", help="log time after the fact")
     lg.add_argument("id", type=int)
     lg.add_argument("duration", type=_duration)
+    tm = sub.add_parser("time", help="the time on a task, and how to correct it")
+    tm.add_argument("id", type=int)
+    fix = tm.add_mutually_exclusive_group()
+    fix.add_argument("--set", nargs=2, metavar=("N", "LENGTH"), help="session N was really this long, like --set 2 1h30m")
+    fix.add_argument("--rm", type=_positive, metavar="N", help="remove session N")
     sub.add_parser("done", help="finish a task").add_argument("id", type=int)
     sub.add_parser("ls", help="open tasks").add_argument("--done", action="store_true",
                                                          help="the last 20 finished or dropped tasks")
@@ -641,8 +664,7 @@ def _run(args, conn, now) -> int:
                 return 1
             t, mins = res
             print(f"stopped #{t.id} after {d(mins)}")
-            if mins > LONG_SESSION_MIN and args.as_min is None:
-                print(f"warning: that ran {d(mins)}; fix it with pm stop --as next time, or pm log")
+            _check_long(conn, t.id, now)
             if args.energy is not None:
                 print(f"energy {args.energy}")
         case "log":
@@ -651,6 +673,23 @@ def _run(args, conn, now) -> int:
         case "done":
             t = done(conn, args.id, now)
             print(f"done #{t.id}: {d(t.logged_min)} logged, estimated {d(t.est_min)}")
+            _check_long(conn, t.id, now)
+        case "time":
+            found = sessions(conn, args.id, now)
+            n = args.rm or (int(args.set[0]) if args.set and args.set[0].isdecimal() else 0)
+            if args.rm or args.set:
+                if not 1 <= n <= len(found):
+                    raise ValueError(f"#{args.id} has no session {args.set[0] if args.set else n} (pm time {args.id} lists them)")
+                if args.rm:
+                    drop_session(conn, found[n - 1].id)
+                else:
+                    set_session(conn, found[n - 1].id, parse_duration(args.set[1]))
+                found = sessions(conn, args.id, now)
+            t = get_task(conn, args.id, now)
+            print(f"#{t.id} {t.title}: {d(t.logged_min)} logged, estimated {d(t.est_min)}")
+            for n, s in enumerate(found, 1):
+                print(f"  {n}  {s.start:%Y-%m-%d}  " + ("logged" if s.logged else f"{s.start:%H:%M}") + f"  {d(s.minutes)}"
+                      + ("  ▶" if s.running else "  is that right?" if s.doubtful else ""))
         case "ls" if args.done:
             closed = closed_tasks(conn)
             if not closed:
@@ -686,6 +725,9 @@ def _run(args, conn, now) -> int:
                 print(f"#{t.id}  {t.title}  due {t.due}  late {round(r.p_late * 100)}%  start by {r.start_by}"
                       + ("  BEHIND" if r.behind else ""))
             print(f"crunch risk {round(crunch * 100)}%  start the queue by {min(r.start_by for r in risks)}")
+            if (n := len(finished_ratios(conn))) < LEARNED:
+                print(f"still learning how long things take you ({n} of {LEARNED} finished tasks): until then pm assumes"
+                      f" x{median_ratio(PRIOR):.1f} your estimates")
         case "bias":
             post = posteriors(finished_ratios(conn))
             if post["*"].n == 0:
@@ -1374,14 +1416,23 @@ def _run(args, conn, now) -> int:
                     print(line)
                 return 0
             url = f"http://127.0.0.1:{args.port}"
-            print(f"pm ui on {url}", flush=True)
-            if not args.no_open:
-                webbrowser.open(url)
+
+            def show(link: str) -> None:
+                if not args.no_open and webbrowser.open(link):
+                    return
+                if interactive():  # never into a service's log
+                    print(f"open {link}\n(that link works once; the browser that opened it stays connected)", flush=True)
+
+            def ready(link: str) -> None:
+                print(f"pm ui on {url}", flush=True)
+                show(link)
+
             try:
-                return serve(default_path(), args.port, _now)
+                return serve(default_path(), args.port, _now, ready)
             except OSError:
                 if _ping(url):
                     print(f"pm ui is already running: {url}")
+                    show(_link(url))
                     return 0
                 raise ValueError(f"port {args.port} is in use; try pm ui --port {args.port + 1}") from None
         case "setup":
@@ -1405,6 +1456,32 @@ def _run(args, conn, now) -> int:
         case "llm":
             print(llm_ask(conn, " ".join(args.words)))
     return 0
+
+
+def _check_long(conn, task_id: int, now: datetime) -> None:
+    """A timer that ran for many hours was probably forgotten: ask, or say how to correct it."""
+    last = last_session(conn, task_id, now)
+    if last is None or not last.doubtful:
+        return
+    n = len(sessions(conn, task_id, now))
+    print(f"that timer ran {d(last.minutes)}. pm won't learn from it until you say how long it really was:")
+    while interactive():
+        try:
+            answer = input(f"  how long? (Enter: later, y: {d(last.minutes)} is right) ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if not answer:
+            break
+        try:
+            minutes = last.minutes if answer.lower() in ("y", "yes") else parse_duration(answer)
+            set_session(conn, last.id, minutes)
+        except ValueError as e:
+            print(f"  {e}")
+            continue
+        print(f"  {d(minutes)} it is")
+        return
+    print(f"  pm time {task_id} --set {n} 2h")
 
 
 def _daemon_state(conn, now: datetime) -> tuple[str, str]:
@@ -1450,6 +1527,23 @@ def _service(conn, now: datetime, action: str, name: str) -> None:
         print(f"{verb} {name}")
 
 
+def _public_notes(conn) -> str | None:
+    """The public GitHub repo that notes_dir is in, if it is in one. Asks GitHub, which has the repo already."""
+    folder = get_setting(conn, "notes_dir", "")
+    if not folder:
+        return None
+    try:
+        origin = subprocess.run(["git", "-C", str(Path(folder).expanduser()), "remote", "get-url", "origin"], capture_output=True,
+                                text=True, timeout=5, **system.QUIET).stdout.strip()
+        found = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", origin)
+        if found is None:
+            return None
+        with urlopen(f"https://api.github.com/repos/{found[1]}", timeout=5) as response:  # a private one is a 404
+            return found[1] if json.loads(response.read()).get("private") is False else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
 def _doctor(conn, now: datetime) -> None:
     path = default_path()
     size = f"{path.stat().st_size / 1e6:.1f} MB" if path.is_file() else "new"
@@ -1475,6 +1569,8 @@ def _doctor(conn, now: datetime) -> None:
     budget = get_setting(conn, "agent_daily_calls", "0")
     print(f"model jobs  {'off' if budget == '0' else budget + ' calls a day'}")
     print(f"notes site  {get_setting(conn, 'notes_url', '') or 'not set (optional): pm set notes_url URL'}")
+    if repo := _public_notes(conn):
+        print(f"            careful: your notes are in {repo}, which everyone can read on GitHub (notes-site/README.md says how to make it private)")
     print(f"learnharness  {lh.data_dir(conn) or 'not found (optional): pm set lh_dir FOLDER'}")
     for tool in tools.tools():
         there = system.which(tool.name) is not None

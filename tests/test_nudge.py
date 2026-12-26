@@ -39,11 +39,17 @@ class TestDue(unittest.TestCase):
         self.assertEqual(due(self.c, NOW, [os_lab(task_id)],
                              [TaskRisk(task_id, 0.42, NOW.date(), False)]), [])
 
-    def test_overnight_session_is_silent(self):
+    def test_a_forgotten_timer_is_asked_about_instead_of_its_task(self):
         task_id = add_task(self.c, "OS lab 3", 120, now=NOW, due=DUE, kind="lab")
         start(self.c, task_id, NOW - timedelta(hours=12))
         self.assertEqual(due(self.c, NOW, [os_lab(task_id)],
-                             [TaskRisk(task_id, 0.42, NOW.date(), False)]), [])
+                             [TaskRisk(task_id, 0.42, NOW.date(), False)]),
+                         ["the timer on #1 has run 12h: still working on it?"])
+        self.assertEqual(due(self.c, NOW, [], []), [])  # asked once per timer
+
+    def test_a_timer_of_a_normal_length_is_silent(self):
+        start(self.c, add_task(self.c, "OS lab 3", 120, now=NOW), NOW - timedelta(hours=3))
+        self.assertEqual(due(self.c, NOW, [], []), [])
 
     def test_start_by_tomorrow_is_silent(self):
         self.assertEqual(due(self.c, NOW, [os_lab()],

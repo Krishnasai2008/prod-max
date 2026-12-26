@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>pm</title>
+  <link rel="icon" href="/ui/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/ui/pm.webmanifest">
   <link rel="stylesheet" href="/ui/app.css">
   <link rel="stylesheet" href="/ui/files.css">
   <link rel="stylesheet" href="/ui/bugs.css">
@@ -35,13 +37,16 @@
       </details>
     </nav>
     <div class="badges">
-      <span id="crunch" class="badge" title="the chance that any deadline slips" hidden></span>
+      <span id="crunch" class="badge" title="crunch: the chance that any deadline slips" hidden></span>
       <span id="reviews" class="badge" hidden></span>
     </div>
     <div id="timer-chip" class="chip" hidden></div>
   </header>
   <div id="banner" class="banner" role="alert" hidden></div>
-  <main id="screen"></main>
+  <main>
+    <h1 id="screen-title" class="sr" tabindex="-1">Today</h1>
+    <div id="screen"></div>
+  </main>
   <div id="toast" role="status" aria-live="polite"></div>
   <dialog id="help" aria-labelledby="help-title">
     <h2 id="help-title">keyboard</h2>

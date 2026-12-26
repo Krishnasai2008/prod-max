@@ -15,7 +15,7 @@ from pm.excerpt import Section
 from pm.files import scan
 from pm.stats import save_notes
 from pm.study import add_item, add_topic
-from pm.tasks import log_time, start
+from pm.tasks import finished_ratios, log_time, start
 
 NOW = datetime(2026, 11, 9, 10, 0)
 
@@ -53,7 +53,7 @@ class TestApi(ApiCase):
         body = self.state()
         self.assertEqual(set(body), {"now", "fresh", "running", "tasks", "today", "crunch",
                                      "reviews_due", "new_per_day", "courses", "kinds",
-                                     "llm", "spots", "exam", "lh", "tutor"})
+                                     "llm", "spots", "exam", "lh", "tutor", "learning"})
         self.assertEqual(body["now"], "2026-11-09T10:00:00")
         self.assertIsNone(body["running"])
         self.assertEqual(body["tasks"], [])
@@ -79,7 +79,7 @@ class TestApi(ApiCase):
         [task] = body["tasks"]
         self.assertEqual(set(task), {"id", "title", "course", "kind", "est_min", "due", "energy",
                                      "first_step", "logged_min", "running", "note", "p_late",
-                                     "start_by", "behind", "links"})
+                                     "start_by", "behind", "doubtful", "links"})
         self.assertEqual(task["links"], [])
         self.assertEqual(task["est_min"], 240)
         self.assertEqual(task["due"], "2026-11-12")
@@ -232,7 +232,7 @@ class TestApi(ApiCase):
     def test_done_moves_the_task_to_finished_with_its_ratio(self):
         task_id = self.add(est="2h")
         self.call("POST", f"/api/tasks/{task_id}/log", {"duration": "30m"})
-        self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/done"), (200, {}))
+        self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/done"), (200, {"minutes": 30, "long": False}))
         self.assertEqual(self.state()["tasks"], [])
         code, body = self.call("GET", "/api/finished")
         self.assertEqual(code, 200)
@@ -240,6 +240,29 @@ class TestApi(ApiCase):
         self.assertEqual((task["id"], task["ratio"], task["late"], task["logged_min"]),
                          (task_id, 0.25, None, 30))
         self.assertEqual(task["done"], "2026-11-09T10:00:00")
+
+    def test_a_forgotten_timer_can_be_corrected_and_is_not_learned_from_until_then(self):
+        task_id = self.add(est="2h")
+        start(self.c, task_id, NOW - timedelta(hours=11))
+        self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/done"), (200, {"minutes": 660, "long": True}))
+        self.assertEqual(finished_ratios(self.c), [])
+        self.assertEqual(self.state()["learning"], {"done": 0, "need": 3})
+        self.assertTrue(self.call("GET", "/api/finished")[1]["tasks"][0]["doubtful"])
+        code, time = self.call("GET", f"/api/tasks/{task_id}/time")
+        self.assertEqual((code, time["sessions"]), (200, [{"id": 1, "start": "2026-11-08T23:00:00", "minutes": 660,
+                                                           "running": False, "logged": False, "doubtful": True}]))
+        self.assertEqual(self.call("POST", "/api/sessions/1", {"duration": "3h"}), (200, {"task_id": task_id}))
+        self.assertEqual(finished_ratios(self.c), [("task", 1.5)])
+        self.assertFalse(self.call("GET", "/api/finished")[1]["tasks"][0]["doubtful"])
+        self.assertEqual(self.call("POST", "/api/sessions/1", {})[0], 400)
+        self.assertEqual(self.call("POST", "/api/sessions/1/drop", {}), (200, {"task_id": task_id}))
+        self.assertEqual(self.call("POST", "/api/sessions/1/drop", {})[0], 404)
+        self.assertEqual(self.call("GET", "/api/sessions/1")[0], 405)
+
+    def test_a_running_timer_is_stopped_before_it_is_corrected(self):
+        start(self.c, self.add(), NOW)
+        self.assertEqual(self.call("POST", "/api/sessions/1", {"duration": "3h"})[0], 400)
+        self.assertEqual(self.call("POST", "/api/sessions/1/drop", {})[0], 400)
 
     def test_finished_is_newest_first_and_caps_at_ten(self):
         ids = []

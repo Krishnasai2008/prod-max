@@ -1,0 +1,10 @@
+{
+  "name": "pm",
+  "short_name": "pm",
+  "description": "A planner that learns how long things really take you",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#faf9f5",
+  "theme_color": "#b4532f",
+  "icons": [{ "src": "/ui/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

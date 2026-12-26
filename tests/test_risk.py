@@ -65,11 +65,18 @@ class TestFinishDates(unittest.TestCase):
         for r in risks:
             t = by_id[r.task_id]
             self.assertLessEqual(r.finish_p50, r.finish_p95)
-            self.assertEqual((r.finish_p95 - TODAY).days, (t.due - r.start_by).days)
+            self.assertEqual(r.start_by, max(TODAY, t.due - (r.finish_p95 - TODAY)))
 
     def test_new_fields_keep_positional_construction_working(self):
         r = TaskRisk(1, 0.5, TODAY, False)
         self.assertEqual((r.finish_p50, r.finish_p95, r.late_days), (None, None, 0.0))
+
+
+class TestNoHistory(unittest.TestCase):
+    def test_a_new_user_is_told_to_start_today_not_that_they_are_behind(self):
+        (r,), _ = simulate([task(1, 240, 1)], {"*": PRIOR}, 240, TODAY, n=2000, rng=random.Random(0))
+        self.assertTrue(0.1 < r.p_late < 0.5)
+        self.assertEqual((r.start_by, r.behind), (TODAY, False))
 
 
 class TestTinyRemainder(unittest.TestCase):

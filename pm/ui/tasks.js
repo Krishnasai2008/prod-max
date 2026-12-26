@@ -1,10 +1,24 @@
 import { esc, fmtMin, pct, relDay } from "./lib.js";
 
-let editing = null;
+let editing = null; // the open task whose panel is showing
+let timing = null; // the finished task whose time is showing
+let view = { q: "", course: "", sort: "due" };
+
+const SORTS = { due: "due date", risk: "risk", est: "longest", new: "newest" };
+const FILTER_FROM = 6; // fewer tasks fit on a screen: no controls needed
 
 export async function load(ctx) {
-  const json = await ctx.api("GET", "/api/finished");
-  return { finished: json.tasks };
+  const wanted = [ctx.api("GET", "/api/finished")];
+  const id = editing ?? timing;
+  if (id !== null) wanted.push(ctx.api("GET", `/api/tasks/${id}/time`).catch(() => null)); // finished or dropped meanwhile
+  const [json, time] = await Promise.all(wanted);
+  return { finished: json.tasks, time: time ?? null };
+}
+
+/** Show where a finished task's time can be corrected. */
+export function showTime(id) {
+  editing = null;
+  timing = String(id);
 }
 
 function datalists(state) {
@@ -27,7 +41,7 @@ function energyFields(current) {
 
 function addForm() {
   return `
-    <form data-act="add" class="card">
+    <form data-act="add" data-draft class="card">
       <h2>Add a task</h2>
       <div class="field">
         <label for="add-title">title</label>
@@ -64,11 +78,12 @@ function addForm() {
 function taskRow(task, todayIso) {
   const id = esc(task.id);
   const running = task.running === true;
+  const title = esc(task.title);
   const start = running
     ? `<button type="button" class="btn btn-small" data-act="start" data-id="${id}" disabled>running</button>`
-    : `<button type="button" class="btn btn-small" data-act="start" data-id="${id}">Start</button>`;
-  const course = task.course ? `<span class="tag">${esc(task.course)}</span>` : "—";
-  const kind = task.kind ? `<span class="tag">${esc(task.kind)}</span>` : "—";
+    : `<button type="button" class="btn btn-small" data-act="start" data-id="${id}" aria-label="Start ${title}">Start</button>`;
+  const tags = [task.course, task.kind === "task" ? "" : task.kind].filter(Boolean).map((tag) => ` <span class="tag">${esc(tag)}</span>`).join("");
+  const links = (task.links ?? []).map((link) => linkChip(task, link)).join("");
   const rel = task.due ? relDay(task.due, todayIso) : "";
   const due = task.due
     ? `${esc(task.due)}${rel ? ` <span class="muted">(${esc(rel)})</span>` : ""}`
@@ -80,24 +95,16 @@ function taskRow(task, todayIso) {
     : "—";
   return `
         <tr${running ? ' class="running"' : ""}>
-          <td class="task-title">${esc(task.title)}</td>
-          <td data-label="course">${course}</td>
-          <td data-label="kind">${kind}</td>
-          <td data-label="energy">${esc(task.energy)}</td>
-          <td data-label="logged / estimate">${esc(fmtMin(task.logged_min))} / ${esc(fmtMin(task.est_min))}</td>
-          <td data-label="due">${due}</td>
-          <td>${late}</td>
-          <td data-label="start by">${startBy}</td>
-          <td>
+          <td class="task-title"><span>${title}</span>${tags}${task.doubtful ? ' <span class="tag">check the time</span>' : ""}${links ? `<div class="row links">${links}</div>` : ""}</td>
+          <td data-label="logged">${esc(fmtMin(task.logged_min))} / ${esc(fmtMin(task.est_min))}</td>
+          <td data-label="due"${task.due ? "" : ' class="blank"'}>${due}</td>
+          <td${late === "—" ? ' class="blank"' : ""}>${late}</td>
+          <td data-label="start by"${task.start_by ? "" : ' class="blank"'}>${startBy}</td>
+          <td class="task-buttons">
             <div class="row">
               ${start}
-              <form data-act="log" data-id="${id}" class="row">
-                <label>log <input name="duration" required placeholder="30m" autocomplete="off"></label>
-                <button type="submit" class="btn btn-small">Log</button>
-              </form>
-              <button type="button" class="btn btn-small" data-act="done" data-id="${id}">Done</button>
-              <button type="button" class="btn btn-small" data-act="edit" data-id="${id}">Edit</button>
-              <button type="button" class="btn btn-small" data-act="drop" data-id="${id}">Drop</button>
+              <button type="button" class="btn btn-small" data-act="done" data-id="${id}" aria-label="Done: ${title}">Done</button>
+              <button type="button" class="btn btn-small" data-act="edit" data-id="${id}" aria-expanded="false" aria-label="More for ${title}">More</button>
             </div>
           </td>
         </tr>`;
@@ -117,35 +124,41 @@ function linkChip(task, link) {
   return `<span class="link-chip">${body}${close}</span>`;
 }
 
-function linksRow(task) {
-  const chips = (task.links ?? []).map((link) => linkChip(task, link)).join("");
-  return `
-        <tr class="links-row">
-          <td colspan="9">
-            <div class="row">
-              ${chips}
-              <form data-act="addLink" data-id="${esc(task.id)}" class="row">
-                <input name="target" required placeholder="a file path or https://…" autocomplete="off" aria-label="link a file or address">
-                <button type="submit" class="btn btn-small">Add link</button>
-              </form>
-            </div>
-          </td>
-        </tr>`;
+const clock = (iso) => String(iso).slice(11, 16);
+
+export function timeList(time) {
+  if (!time) return "";
+  const rows = (time.sessions ?? []).map((item) => {
+    const id = esc(item.id);
+    const when = `${esc(String(item.start).slice(0, 10))}${item.logged ? "" : ` ${esc(clock(item.start))}`}`;
+    if (item.running) return `<li class="row"><span>${when}</span><span class="muted">running</span></li>`;
+    return (
+      `<li><form data-act="setTime" data-draft data-session="${id}" class="row">` +
+      `<span>${when}</span>` +
+      `<input name="duration" required value="${esc(fmtMin(item.minutes))}" aria-label="length on ${when}" autocomplete="off">` +
+      `<button type="submit" class="btn btn-small">Save</button>` +
+      `<button type="button" class="btn btn-small" data-act="dropTime" data-session="${id}" data-length="${esc(fmtMin(item.minutes))}">Remove</button>` +
+      (item.doubtful ? `<span class="tag">very long: is that right? Save it to confirm</span>` : "") +
+      `</form></li>`
+    );
+  });
+  return rows.length ? `<ul class="sessions">${rows.join("")}</ul>` : '<p class="muted">no time yet</p>';
 }
 
-function editRow(task) {
+function editRow(task, time) {
   const id = esc(task.id);
   const locked = Number(task.logged_min) > 0;
   const est = `<input id="edit-est-${id}" name="est" value="${esc(fmtMin(task.est_min))}"${locked ? " disabled" : ""}>`;
   return `
         <tr class="editing">
-          <td colspan="9">
-            <form data-act="save" data-id="${id}" class="card">
-              <h3>Edit #${id}</h3>
+          <td colspan="6">
+            <form data-act="save" data-draft data-id="${id}">
+              <h3>#${id} ${esc(task.title)}</h3>
               <div class="field">
                 <label for="edit-title-${id}">title</label>
-                <input id="edit-title-${id}" name="title" required maxlength="200" value="${esc(task.title)}">
+                <input id="edit-title-${id}" name="title" required maxlength="200" value="${esc(task.title)}" data-focus>
               </div>
+              <div class="fields">
               <div class="field">
                 <label for="edit-est-${id}">estimate</label>
                 ${est}
@@ -163,6 +176,7 @@ function editRow(task) {
                 <label for="edit-kind-${id}">kind</label>
                 <input id="edit-kind-${id}" name="kind" list="kinds" value="${esc(task.kind)}" autocomplete="off">
               </div>
+              </div>
               ${energyFields(task.energy)}
               <div class="field">
                 <label for="edit-first-${id}">first step</label>
@@ -170,32 +184,92 @@ function editRow(task) {
               </div>
               <div class="row">
                 <button type="submit" class="btn btn-primary">Save</button>
-                <button type="button" class="btn" data-act="cancel">Cancel</button>
+                <button type="button" class="btn" data-act="cancel">Close</button>
               </div>
             </form>
+            <h3>Time</h3>
+            <form data-act="log" data-draft data-id="${id}" class="row">
+              <label>log <input name="duration" required placeholder="30m" autocomplete="off"></label>
+              <button type="submit" class="btn btn-small">Log</button>
+            </form>
+            ${timeList(time)}
+            <h3>Files and links</h3>
+            <div class="row">${(task.links ?? []).map((link) => linkChip(task, link)).join("")}</div>
+            <form data-act="addLink" data-draft data-id="${id}" class="row">
+              <input name="target" required placeholder="a file path or https://…" autocomplete="off" aria-label="link a file or address">
+              <button type="submit" class="btn btn-small">Add link</button>
+            </form>
+            <p><button type="button" class="btn btn-small" data-act="drop" data-id="${id}">Drop this task</button></p>
           </td>
         </tr>`;
 }
 
-function openTasks(state, todayIso) {
-  const tasks = state?.tasks ?? [];
-  const rows = tasks
-    .map((task) => (String(task.id) === editing ? editRow(task) : taskRow(task, todayIso) + linksRow(task)))
-    .join("");
-  const body = tasks.length
-    ? `<table>
-        <thead>
-          <tr><th>task</th><th>course</th><th>kind</th><th>energy</th><th>logged / estimate</th><th>due</th><th>late</th><th>start by</th><th></th></tr>
-        </thead>
-        <tbody>${rows}</tbody>
-      </table>`
-    : '<p class="muted">no open tasks</p>';
-  return `<section class="card"><h2>Open tasks</h2>${body}</section>`;
+function shown(tasks) {
+  const words = view.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = tasks.filter((task) => {
+    if (view.course && (task.course ?? "") !== view.course) return false;
+    const text = [task.title, task.course, task.kind, task.first_step].join(" ").toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+  const due = (a, b) => String(a.due ?? "9999").localeCompare(String(b.due ?? "9999")) || a.id - b.id;
+  const orders = {
+    due,
+    risk: (a, b) => (b.p_late ?? -1) - (a.p_late ?? -1) || due(a, b),
+    est: (a, b) => b.est_min - a.est_min || due(a, b),
+    new: (a, b) => b.id - a.id,
+  };
+  return found.sort(orders[view.sort] ?? due);
 }
 
-function finishedSection(finished) {
+function listHtml(state, time) {
+  const tasks = state?.tasks ?? [];
+  if (!tasks.length) return '<p class="muted">no open tasks</p>';
+  const todayIso = String(state?.now ?? "").slice(0, 10);
+  const found = shown(tasks);
+  // an open panel stays, whatever is typed in the search box
+  const panel = tasks.find((task) => String(task.id) === editing);
+  if (panel && !found.includes(panel)) found.unshift(panel);
+  if (!found.length) return '<p class="muted">no task matches</p>';
+  const rows = found
+    .map((task) => (String(task.id) === editing ? editRow(task, time) : taskRow(task, todayIso)))
+    .join("");
+  return (
+    `<table class="tasks"><thead><tr><th>task</th><th>logged / estimate</th><th>due</th><th>late</th><th>start by</th>` +
+    `<th><span class="sr">actions</span></th></tr></thead><tbody>${rows}</tbody></table>`
+  );
+}
+
+function controls(state) {
+  if ((state?.tasks ?? []).length < FILTER_FROM) {
+    view = { q: "", course: "", sort: "due" };
+    return "";
+  }
+  const option = (value, label, now) => `<option value="${esc(value)}"${value === now ? " selected" : ""}>${esc(label)}</option>`;
+  const courses = [...new Set(state.tasks.map((task) => task.course).filter(Boolean))].sort();
+  if (!courses.includes(view.course)) view.course = "";
+  return (
+    `<div class="row finder">` +
+    `<input type="search" name="q" data-act="find" aria-label="search tasks" placeholder="search tasks" value="${esc(view.q)}">` +
+    (courses.length
+      ? `<select name="course" data-act="find" aria-label="course">${option("", "all courses", view.course)}${courses.map((c) => option(c, c, view.course)).join("")}</select>`
+      : "") +
+    `<select name="sort" data-act="find" aria-label="order">${Object.entries(SORTS).map(([value, label]) => option(value, `by ${label}`, view.sort)).join("")}</select>` +
+    `</div>`
+  );
+}
+
+function openTasks(state, time) {
+  return (
+    `<section class="card"><h2>Open tasks</h2>${controls(state)}` +
+    `<div id="open-list">${listHtml(state, time)}</div></section>`
+  );
+}
+
+function finishedSection(finished, time) {
   const items = finished
     .map((task) => {
+      const id = String(task.id);
+      const open = id === timing;
       const ratio =
         task.ratio === null || task.ratio === undefined
           ? "—"
@@ -206,7 +280,14 @@ function finishedSection(finished) {
           : task.late
             ? '<span class="tag">late</span>'
             : '<span class="tag">on time</span>';
-      return `<li class="spread"><span>${esc(task.title)}</span><span class="muted">${esc(fmtMin(task.logged_min))} / ${esc(fmtMin(task.est_min))}</span><span>${esc(ratio)}</span>${late}</li>`;
+      return (
+        `<li><div class="spread"><span>${esc(task.title)}${task.doubtful ? ' <span class="tag">check the time</span>' : ""}</span>` +
+        `<span class="muted">${esc(fmtMin(task.logged_min))} / ${esc(fmtMin(task.est_min))}</span><span>${esc(ratio)}</span>${late}` +
+        (Number(task.logged_min) > 0
+          ? `<button type="button" class="btn btn-small" data-act="${open ? "closeTime" : "openTime"}" data-id="${esc(id)}" aria-expanded="${open}">${open ? "Close" : "Time"}</button>`
+          : "") +
+        `</div>${open ? timeList(time) : ""}</li>`
+      );
     })
     .join("");
   const body = finished.length
@@ -215,15 +296,32 @@ function finishedSection(finished) {
   return `<section class="card"><h2>Recently finished</h2>${body}</section>`;
 }
 
+let latest = {}; // what the live search redraws from
+
 export function html(state, extra = {}) {
-  const finished = extra.finished ?? [];
-  const todayIso = String(state?.now ?? "").slice(0, 10);
+  latest = { state, time: extra.time ?? null };
   return (
     datalists(state) +
     addForm() +
-    openTasks(state, todayIso) +
-    finishedSection(finished)
+    openTasks(state, extra.time) +
+    finishedSection(extra.finished ?? [], extra.time)
   );
+}
+
+// in step at once, so a refresh inside the search's pause keeps what is typed
+export function input(event) {
+  const field = event?.target;
+  if (field?.dataset?.act === "find" && field.name in view) view[field.name] = field.value;
+  return false;
+}
+
+/** The word after Done: how to undo it, or, when the timer ran suspiciously long, how to correct that. */
+export function sayDone(answer, id, ctx) {
+  if (answer?.long) {
+    ctx.toast?.(`#${id} done, but its timer ran ${fmtMin(answer.minutes)}`, { label: "Correct it", act: "fixTime", id: String(id) });
+  } else {
+    ctx.toast?.(`#${id} done`, { label: "Undo", act: "reopen", id: String(id) });
+  }
 }
 
 export const actions = {
@@ -236,8 +334,33 @@ export const actions = {
     await ctx.api("POST", "/api/tasks", body);
   },
 
+  find(data, ctx) {
+    if (data.name in view) view[data.name] = data.value;
+    ctx.patch("open-list", listHtml(latest.state, latest.time));
+  },
+
   edit(data) {
-    if (data?.id !== undefined) editing = String(data.id);
+    if (data?.id === undefined) return;
+    editing = String(data.id);
+    timing = null;
+  },
+
+  openTime(data) {
+    showTime(data.id);
+  },
+
+  closeTime() {
+    timing = null;
+  },
+
+  async setTime(data, ctx) {
+    await ctx.api("POST", `/api/sessions/${data.session}`, { duration: data.duration });
+    ctx.toast?.("saved");
+  },
+
+  async dropTime(data, ctx) {
+    if (!ctx.confirm(`Remove this ${data.length} session?`)) return;
+    await ctx.api("POST", `/api/sessions/${data.session}/drop`);
   },
 
   cancel() {
@@ -294,8 +417,7 @@ export const actions = {
   },
 
   async done(data, ctx) {
-    await ctx.api("POST", `/api/tasks/${data.id}/done`);
-    ctx.toast?.(`#${data.id} done`, { label: "Undo", act: "reopen", id: String(data.id) });
+    sayDone(await ctx.api("POST", `/api/tasks/${data.id}/done`), data.id, ctx);
   },
 
   async drop(data, ctx) {
@@ -304,6 +426,7 @@ export const actions = {
     const title = task ? task.title : "";
     if (!ctx.confirm(`Drop #${id} ${title}? Its logged time is kept.`)) return;
     await ctx.api("POST", `/api/tasks/${id}/drop`);
+    editing = null;
     ctx.toast?.(`#${id} dropped`, { label: "Undo", act: "reopen", id });
   },
 };

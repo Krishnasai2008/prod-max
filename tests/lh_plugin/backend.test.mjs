@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PLUGIN = new URL("../../pm/lh_plugin/dist/backend.cjs", import.meta.url);
@@ -15,7 +17,7 @@ const server = http.createServer((req, res) => {
   let body = "";
   req.on("data", (c) => (body += c));
   req.on("end", () => {
-    seen.push({ method: req.method, url: req.url, type: req.headers["content-type"], body });
+    seen.push({ method: req.method, url: req.url, type: req.headers["content-type"], auth: req.headers.authorization, body });
     if (req.url === "/api/lh/sync") onSync();
     const path = req.url.split("?")[0];
     const [status, json] = answers.get(path) ?? [200, {}];
@@ -252,4 +254,22 @@ test("the plugin requires only node: built-ins", () => {
   const manifest = JSON.parse(readFileSync(new URL("manifest.json", PLUGIN), "utf8"));
   assert.equal(manifest.id, "pm-bridge");
   assert.equal(manifest.backend, "backend.cjs");
+});
+
+test("a request carries pm's key when there is one", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "pm-key-"));
+  process.env.PM_DB = join(dir, "pm.db");
+  process.env.PM_URL = UP;
+  writeFileSync(join(dir, "pm.db.key"), "k".repeat(43) + "\n");
+  seen.length = 0;
+  try {
+    await t.pmGet("/api/lh/x");
+    assert.equal(seen[0].auth, `Bearer ${"k".repeat(43)}`);
+    rmSync(join(dir, "pm.db.key"));
+    await t.pmGet("/api/lh/x");
+    assert.equal(seen.at(-1).auth, undefined);
+  } finally {
+    delete process.env.PM_DB;
+    rmSync(dir, { recursive: true });
+  }
 });

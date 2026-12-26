@@ -4,7 +4,8 @@
   --c-border: #e3e0d4;
   --c-text: #141413;
   --c-muted: #6b6a63;
-  --c-accent: #c96442;
+  --c-accent: #ab4e2b; /* 4.5:1 with white on it, and as text on both backgrounds */
+  --c-on-accent: #fff;
   --c-lv-green: #4c9a5a;
   --c-lv-orange: #e08a2e;
   --c-lv-red: #d6453d;
@@ -21,6 +22,7 @@
     --c-text: #f5f4ee;
     --c-muted: #a6a39a;
     --c-accent: #d97757;
+    --c-on-accent: #141413;
   }
 }
 
@@ -187,12 +189,25 @@ header {
 }
 
 main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr); /* a wide child (the graph) scrolls instead of widening the page */
-  gap: 16px;
   max-width: 980px;
   margin: 0 auto;
   padding: 20px;
+}
+
+.sr {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a wide child (the graph) scrolls instead of widening the page */
+  gap: 16px;
 }
 
 .card {
@@ -245,7 +260,7 @@ main {
 .btn-primary {
   border-color: var(--c-accent);
   background: var(--c-accent);
-  color: #fff;
+  color: var(--c-on-accent);
 }
 
 .btn-small {
@@ -576,6 +591,28 @@ dialog h2 {
     border: 0;
   }
 
+  .tasks tr:not(.editing) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+    padding: 8px 10px;
+  }
+
+  .tasks tr:not(.editing) td {
+    font-size: 0.88rem;
+  }
+
+  .tasks tr:not(.editing) .task-title,
+  .tasks tr:not(.editing) .task-buttons {
+    flex: 1 0 100%;
+    font-size: 1rem;
+  }
+
+  td.blank {
+    display: none;
+  }
+
   td[data-label]::before {
     content: attr(data-label) " ";
     color: var(--c-muted);
@@ -883,10 +920,44 @@ svg text {
   overflow-wrap: anywhere;
 }
 
-/* task links */
-.links-row td {
-  padding-top: 0;
-  border-top: none;
+/* tasks */
+.finder {
+  margin-bottom: 10px;
+}
+
+.finder input {
+  flex: 1 1 14rem;
+  width: auto;
+}
+
+.finder select {
+  flex: 0 1 auto;
+  width: auto;
+}
+
+.tasks .task-title {
+  overflow-wrap: anywhere;
+}
+
+.tasks .task-buttons .row {
+  flex-wrap: nowrap;
+}
+
+.tasks .links {
+  margin-top: 6px;
+}
+
+.sessions li {
+  padding: 4px 0;
+}
+
+.sessions input {
+  width: 6em;
+  padding: 4px 8px;
+}
+
+.editing h3 {
+  margin: 16px 0 8px;
 }
 
 .link-chip {

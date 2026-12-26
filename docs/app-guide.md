@@ -134,7 +134,9 @@ plan. With no tasks at all it says `nothing to do` and links to Tasks.
 - **Stop as…**, a fold-out with one field. Type `45m` there and press Stop to record 45 minutes instead
   of the real time. Use it when you forgot the timer.
 
-After 6 hours the card says `this has run over 6 hours` and opens **Stop as…** for you.
+After 6 hours the card says `this has run over 6 hours` and opens **Stop as…** for you. If you stop or finish such a
+task anyway, the message at the bottom offers **Correct it**: until you say how long it really was, `pm` doesn't learn
+from it. You also get one notification when a timer has run for 4 hours.
 
 ### The Study card
 
@@ -173,7 +175,7 @@ Your tasks for today, under **Deep work (peak 09-12)** and then **Shallow**. Eac
 | title, course and kind | what it is |
 | `~1h30m today` | the time planned for it today, corrected for how long things really take you |
 | `due 2026-11-20 (in 3 days)` | the deadline |
-| `BEHIND` | working at your pace from now, it isn't safely on time any more |
+| `BEHIND` | even if you start now, it is more likely late than not |
 | `start today` | today is the last safe day to start |
 | the bar and `late 12%` | the chance it misses its deadline: green under 20%, orange under 50%, red above |
 | `first step:` | the small first step you gave it |
@@ -210,34 +212,35 @@ Press **Add**. The `n` key jumps here from any screen.
 
 ### Open tasks
 
-A table in deadline order. The columns:
+A table in deadline order. With six tasks or more, a line above it searches them, narrows them to a course and changes
+the order. The columns:
 
 | Column | Meaning |
 |---|---|
-| task, course, kind, energy | what you entered (energy is deep or shallow) |
+| task | the title, course, kind and links |
 | logged / estimate | time worked so far against your estimate |
 | due | the date, and how far away it is |
 | late | the chance it misses the deadline. `—` for a task with no due date |
-| start by | the last safe day to start, with `BEHIND` when that day has passed |
+| start by | the last safe day to start, with `BEHIND` when it is more likely late than not |
 
 The buttons on each row:
 
 - **Start** starts the timer. The row of the running task is highlighted and its button reads
   `running`. Unlike Start on Today, this one does not open the task's links.
-- **log** and **Log** add time afterwards.
 - **Done** finishes the task. The message at the bottom has an **Undo** button.
-- **Edit** turns the row into a form with the same fields as Add. **Save** keeps the changes and
-  **Cancel** drops them. Once time is logged, the estimate field is locked and says
+- **More** opens the task: a form with the same fields as Add (**Save** keeps the changes, **Close** folds it up
+  again), **log** to add time afterwards, every session so far with its length to correct or **Remove**, its files and
+  links, and **Drop this task**. Once time is logged, the estimate field is locked and says
   `locked: time is logged`, because `pm` learns from comparing that estimate with the real time.
-- **Drop** closes a task you will not do. It asks first, the logged time is kept, and
+- **Drop this task** closes a task you will not do. It asks first, the logged time is kept, and
   **Undo** brings it back.
 
 ### Links
 
-Under each task is a row of its links: files and web pages you need for it. They open when you press
+Under a task's title are its links: files and web pages you need for it. They open when you press
 Start on Today.
 
-- Type a file path or an `https://` address in the field and press **Add link**.
+- Press **More**, type a file path or an `https://` address in the field and press **Add link**.
 - Click a link to open it. A document or image opens in its program; for any other file, its folder
   opens instead, so a link can never run a program.
 - **×** removes a link.
@@ -245,7 +248,8 @@ Start on Today.
 ### Recently finished
 
 The last 10 finished tasks, each with logged and estimated time, the ratio between them (`×1.50`
-means it took one and a half times your estimate), and `on time` or `late`.
+means it took one and a half times your estimate), and `on time` or `late`. **Time** lists the sessions, to correct
+or remove them; `check the time` marks a task whose timer was probably forgotten.
 
 ---
 

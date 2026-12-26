@@ -145,7 +145,7 @@ time back. To put your copy online (free, on Cloudflare Pages), follow
 
 ```sh
 pm set notes_url https://<project>.pages.dev
-pm set notes_dir ~/prod-max/notes-site/docs      # so review items link to their note
+pm set notes_dir ~/my-notes/notes-site/docs      # so review items link to their note
 ```
 
 `pm login` asks for your site's user name and password, saves them in `~/.netrc` (readable only by you) and checks

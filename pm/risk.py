@@ -15,6 +15,8 @@ from pm.study import due_count, new_cap, reviewed_on
 from pm.tasks import Task, finished_ratios, open_tasks, worked_min
 
 ON_TIME = 0.95
+BEHIND = 0.5  # more likely late than not; a smaller chance only says "start now"
+LEARNED = 3  # finished tasks before the forecast says more about you than about people in general
 REVIEW_MIN = 1  # minutes set aside per review, due or already done today
 REVIEW_SHARE = 0.25  # reviews never take more than this share of a day
 
@@ -71,7 +73,7 @@ def simulate(tasks: list[Task], post: dict[str, Posterior], cap_min: int, today:
              n: int = 10_000, rng: random.Random | None = None,
              today_min: int | None = None) -> tuple[list[TaskRisk], float]:
     """today_min is what is left of today; None means the whole day."""
-    rng = rng or random.Random()
+    rng = rng or random.Random(0)  # the same forecast twice says the same thing
     first = cap_min if today_min is None else today_min
     dated = sorted((t for t in tasks if t.due), key=lambda t: (t.due, t.id))
     if not dated:
@@ -102,9 +104,9 @@ def simulate(tasks: list[Task], post: dict[str, Posterior], cap_min: int, today:
     for j, t in enumerate(dated):
         column = sorted(cums[j])
         w = column[min(n - 1, int(ON_TIME * n))]
-        start_by = t.due - timedelta(days=_days(w, cap_min, cap_min) - 1)
+        start_by = max(today, t.due - timedelta(days=_days(w, cap_min, cap_min) - 1))
         finish = _finish(today, w, cap_min, first)
-        risks.append(TaskRisk(t.id, late[j] / n, start_by, finish > t.due,
+        risks.append(TaskRisk(t.id, late[j] / n, start_by, late[j] / n >= BEHIND,
                               finish_p50=_finish(today, column[n // 2], cap_min, first),
                               finish_p95=finish,
                               late_days=late_days[j] / late[j] if late[j] else 0.0))

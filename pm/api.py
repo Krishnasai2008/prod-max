@@ -24,15 +24,15 @@ from pm.files import (OPENABLE, courses as file_courses, find, open_file, recent
 from pm.links import add_link, drop_link, links, open_link, open_links
 from pm.llm import ask, available as llm_available
 from pm.notes import notes_dir, url_of
-from pm.risk import cap_min, day as risk_day, simulate
+from pm.risk import LEARNED, cap_min, day as risk_day, simulate
 from pm.evidence import misses, short_label
 from pm.study import (add_items, add_topic, calibration, calibration_sources, edit_topic,
                       facets, gap, get_item, get_topic, held, locator_topics, new_cap, next_topic,
                       preview, queue, rank, ready_courses, record_review, suspend, topic_counts, topics,
                       suspended_items, track_file, untrack_file, utc)
-from pm.tasks import (LONG_SESSION_MIN, add_task, closed_tasks, done, drop_task, edit_task, finished_ratios,
-                      finished_tasks, last_note, log_time, open_tasks, rate_session, reopen, running_session,
-                      start, stop, unrated)
+from pm.tasks import (LONG_SESSION_MIN, add_task, closed_tasks, done, doubtful_tasks, drop_session, drop_task, edit_task, finished_ratios,
+                      finished_tasks, get_task, last_note, last_session, log_time, open_tasks, rate_session, reopen, running_session,
+                      sessions, set_session, start, stop, unrated)
 from pm.today import plan_day
 from pm.units import parse_due, parse_duration
 
@@ -210,7 +210,29 @@ def _stop(conn, body: dict, now: datetime) -> dict:
             "long": mins > LONG_SESSION_MIN and "as" not in body}
 
 
+def _done(conn, task_id: int, now: datetime) -> dict:
+    done(conn, task_id, now)
+    last = last_session(conn, task_id, now)
+    return {"minutes": last.minutes if last else 0, "long": bool(last and last.doubtful)}
+
+
+def _time(conn, task_id: int, now: datetime) -> dict:
+    task = get_task(conn, task_id, now)
+    return {"id": task.id, "title": task.title, "est_min": task.est_min, "logged_min": task.logged_min,
+            "sessions": [{"id": s.id, "start": s.start.isoformat(timespec="seconds"), "minutes": s.minutes,
+                          "running": s.running, "logged": s.logged, "doubtful": s.doubtful}
+                         for s in sessions(conn, task_id, now)]}
+
+
+def _time_set(conn, session_id: int, body: dict) -> dict:
+    duration = _text(body, "duration")
+    if duration is None:
+        raise ValueError("give a duration, like 30m or 2h")
+    return {"task_id": set_session(conn, session_id, parse_duration(duration))}
+
+
 def _finished(conn) -> dict:
+    doubtful = doubtful_tasks(conn)
     return {"tasks": [
         {
             "id": t.id,
@@ -222,6 +244,7 @@ def _finished(conn) -> dict:
             "due": t.due.isoformat() if t.due else None,
             "done": t.done_at.isoformat(timespec="seconds") if t.done_at else None,
             "late": t.done_at.date() > t.due if t.due and t.done_at else None,
+            "doubtful": t.id in doubtful,
         }
         for t in reversed(finished_tasks(conn)[-10:])
     ]}
@@ -1010,6 +1033,7 @@ def state(conn, now: datetime) -> dict:
             running = {"task_id": task_id, "start": began.isoformat(timespec="seconds"),
                        "elapsed_s": int((now - began).total_seconds())}
         finished = finished_tasks(conn)
+        doubtful = doubtful_tasks(conn)
         return {
             "now": now.isoformat(timespec="seconds"),
             "fresh": not (tasks or closed_tasks(conn, 1) or topics(conn)),
@@ -1023,6 +1047,7 @@ def state(conn, now: datetime) -> dict:
                     "p_late": by_id[t.id].p_late if t.id in by_id else None,
                     "start_by": by_id[t.id].start_by.isoformat() if t.id in by_id else None,
                     "behind": by_id[t.id].behind if t.id in by_id else None,
+                    "doubtful": t.id in doubtful,
                     "links": [_link_json(link) for link in links(conn, t.id)],
                 }
                 for t in sorted(tasks, key=lambda t: (t.due or date.max, t.id))
@@ -1038,6 +1063,7 @@ def state(conn, now: datetime) -> dict:
                 "peak_hint": hint if (hint := suggest_peak(conn)) != peak else None,
             },
             "crunch": crunch,
+            "learning": {"done": len(finished_ratios(conn)), "need": LEARNED},
             "reviews_due": len(queue(conn, now, new_cap(conn))),
             "new_per_day": new_cap(conn),
             "courses": sorted({t.course for t in tasks + finished if t.course}),
@@ -1081,6 +1107,10 @@ def _allowed(parts: list[str]) -> str | None:
             return "POST"
         case ["api", "spots", spot_id, "answer"]:
             return "POST" if spot_id.isdigit() else None
+        case ["api", "tasks", task_id, "time"]:
+            return "GET" if task_id.isdigit() else None
+        case ["api", "sessions", session_id] | ["api", "sessions", session_id, "drop"]:
+            return "POST" if session_id.isdigit() else None
         case ["api", "tasks", task_id, "links"]:
             return "POST" if task_id.isdigit() else None
         case ["api", "tasks", task_id, "links", link_id, action] if action in ("drop", "open"):
@@ -1305,8 +1335,13 @@ def handle(conn, method: str, path: str, query: dict[str, str], body: dict,
                 _log(conn, _task_id(task_id), body, now)
                 return 200, {}
             case ("POST", ["api", "tasks", task_id, "done"]):
-                done(conn, _task_id(task_id), now)
-                return 200, {}
+                return 200, _done(conn, _task_id(task_id), now)
+            case ("GET", ["api", "tasks", task_id, "time"]):
+                return 200, _time(conn, _task_id(task_id), now)
+            case ("POST", ["api", "sessions", session_id]):
+                return 200, _time_set(conn, _task_id(session_id), body)
+            case ("POST", ["api", "sessions", session_id, "drop"]):
+                return 200, {"task_id": drop_session(conn, _task_id(session_id))}
             case ("POST", ["api", "tasks", task_id, "drop"]):
                 drop_task(conn, _task_id(task_id), now)
                 return 200, {}

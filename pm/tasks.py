@@ -2,7 +2,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-LONG_SESSION_MIN = 360
+LONG_SESSION_MIN = 360  # a timer that ran longer was probably forgotten: ask, and don't learn from it until told
 
 
 @dataclass
@@ -19,6 +19,17 @@ class Task:
     logged_min: int
     running: bool
     dropped: bool = False
+
+
+@dataclass
+class Session:
+    id: int
+    task_id: int
+    start: datetime
+    minutes: int
+    running: bool
+    logged: bool  # pm log: no real clock time
+    doubtful: bool  # ran suspiciously long, and nobody said it is right
 
 
 def _ts(dt: datetime) -> str:
@@ -129,8 +140,8 @@ def stop(conn, now: datetime, note: str | None = None, minutes: int | None = Non
     if minutes is not None and minutes > _minutes(begun, now):
         raise ValueError(f"only {_minutes(begun, now)}m have passed since you started")
     end = begun + timedelta(minutes=minutes) if minutes is not None else now
-    conn.execute("UPDATE sessions SET end=?, note=coalesce(?, note), energy=coalesce(?, energy) WHERE id=?",
-                 (_ts(end), note, energy, s["id"]))
+    conn.execute("UPDATE sessions SET end=?, note=coalesce(?, note), energy=coalesce(?, energy), checked=? WHERE id=?",
+                 (_ts(end), note, energy, minutes is not None, s["id"]))
     conn.commit()
     return get_task(conn, s["task_id"], now), _minutes(begun, end)
 
@@ -172,6 +183,52 @@ def start(conn, task_id: int, now: datetime) -> Task:
         conn.rollback()
         raise
     return get_task(conn, task_id, now)
+
+
+def _session(row, now: datetime) -> Session:
+    end = datetime.fromisoformat(row["end"]) if row["end"] else now
+    start = datetime.fromisoformat(row["start"])
+    minutes = _minutes(start, end)
+    return Session(row["id"], row["task_id"], start, minutes, row["end"] is None, bool(row["logged"]),
+                   minutes > LONG_SESSION_MIN and not row["logged"] and not row["checked"])
+
+
+def sessions(conn, task_id: int, now: datetime) -> list[Session]:
+    """Every stretch of time on a task, the oldest first."""
+    get_task(conn, task_id, now)
+    return [_session(r, now) for r in conn.execute("SELECT * FROM sessions WHERE task_id=? ORDER BY start, id", (task_id,))]
+
+
+def last_session(conn, task_id: int, now: datetime) -> Session | None:
+    row = conn.execute("SELECT * FROM sessions WHERE task_id=? ORDER BY start DESC, id DESC LIMIT 1", (task_id,)).fetchone()
+    return _session(row, now) if row else None
+
+
+def _stopped_session(conn, session_id: int):
+    row = conn.execute("SELECT * FROM sessions WHERE id=?", (session_id,)).fetchone()
+    if row is None:
+        raise LookupError(f"no session {session_id}")
+    if row["end"] is None:
+        raise ValueError("that timer is still running: stop it first")
+    return row
+
+
+def set_session(conn, session_id: int, minutes: int) -> int:
+    """Say how long a session really was. Returns its task."""
+    row = _stopped_session(conn, session_id)
+    if minutes < 1:
+        raise ValueError("a session is at least a minute: remove it instead")
+    end = datetime.fromisoformat(row["start"]) + timedelta(minutes=minutes)
+    conn.execute("UPDATE sessions SET end=?, checked=1 WHERE id=?", (_ts(end), session_id))
+    conn.commit()
+    return row["task_id"]
+
+
+def drop_session(conn, session_id: int) -> int:
+    row = _stopped_session(conn, session_id)
+    conn.execute("DELETE FROM sessions WHERE id=?", (session_id,))
+    conn.commit()
+    return row["task_id"]
 
 
 def log_time(conn, task_id: int, minutes: int, now: datetime) -> None:
@@ -242,8 +299,17 @@ def finished_tasks(conn) -> list[Task]:
     return [_task(conn, r, datetime.min) for r in rows]  # done tasks have no running session, so no clock is needed
 
 
+def doubtful_tasks(conn) -> set[int]:
+    """Tasks with a stopped timer that ran too long to be true, and that nobody confirmed."""
+    return {r["task_id"] for r in conn.execute("SELECT task_id, start, end FROM sessions"
+                                               " WHERE end IS NOT NULL AND logged=0 AND checked=0")
+            if _minutes(datetime.fromisoformat(r["start"]), datetime.fromisoformat(r["end"])) > LONG_SESSION_MIN}
+
+
 def finished_ratios(conn) -> list[tuple[str, float]]:
-    return [(t.kind, t.logged_min / t.est_min) for t in finished_tasks(conn) if t.logged_min > 0]
+    """(kind, actual / estimate) to learn from; a task with a timer that was probably forgotten waits until it is checked."""
+    doubtful = doubtful_tasks(conn)
+    return [(t.kind, t.logged_min / t.est_min) for t in finished_tasks(conn) if t.logged_min > 0 and t.id not in doubtful]
 
 
 def last_note(conn, task_id: int) -> str | None:

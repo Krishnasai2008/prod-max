@@ -1,4 +1,4 @@
-import { esc, fmtClock, pct, routeOf, stateKey, shouldRender, ROUTES } from "./lib.js";
+import { esc, fmtClock, fmtMin, pct, routeOf, stateKey, shouldRender, ROUTES } from "./lib.js";
 import * as today from "./today.js";
 import { warnLong } from "./today.js";
 import * as tasks from "./tasks.js";
@@ -33,6 +33,7 @@ const ROUTE_KEYS = {
 };
 
 const screenEl = document.querySelector("#screen");
+const titleEl = document.querySelector("#screen-title");
 const headerEl = document.querySelector("header");
 const navEl = document.querySelector("#nav");
 const moreEl = document.querySelector("#more");
@@ -53,12 +54,17 @@ let toastTimer = 0;
 let extra = {};
 let busy = false;
 let busySince = 0;
+const drafts = {}; // route -> what is typed in its data-draft forms but not sent
 let loadFailed = ""; // why the screen's own data couldn't be loaded; shown in place of the screen
 
 const shared = {
   async reopen({ id }, context) {
     await context.api("POST", `/api/tasks/${id}/reopen`);
     context.toast(`#${id} is open again`);
+  },
+  async fixTime({ id }) {
+    tasks.showTime(id);
+    go("tasks");
   },
   async reload() {}, // the error panel's button: every action ends by loading again
   async stop(_data, context) {
@@ -100,6 +106,7 @@ async function api(method, path, body) {
   } catch {
     json = {};
   }
+  if (response.status === 401) location.reload(); // the cookie is gone: the server's own page says what to do
   if (!response.ok) {
     throw new Error(json.error ?? `request failed (${response.status})`);
   }
@@ -117,13 +124,20 @@ function updateElapsed() {
   for (const el of document.querySelectorAll("[data-elapsed]")) {
     el.textContent = text;
   }
+  const name = titleEl.textContent;
+  const minutes = Math.floor(currentElapsed() / 60);
+  document.title = state?.running ? `▶ ${fmtMin(minutes)} · ${runningTitle()}` : `${name} · pm`;
+}
+
+function runningTitle() {
+  const task = (state.tasks ?? []).find((item) => item.id === state.running.task_id);
+  return task ? task.title : `#${state.running.task_id}`;
 }
 
 function renderHeader() {
   if (!state) return;
   if (state.running) {
-    const task = (state.tasks ?? []).find((item) => item.id === state.running.task_id);
-    const title = task ? task.title : `#${state.running.task_id}`;
+    const title = runningTitle();
     chipEl.innerHTML =
       `<span class="chip-title" title="${esc(title)}">${esc(title)}</span>` +
       `<b class="clock" data-elapsed>${fmtClock(currentElapsed())}</b>` +
@@ -133,8 +147,9 @@ function renderHeader() {
     chipEl.innerHTML = "";
     chipEl.hidden = true;
   }
-  crunchEl.textContent = `crunch ${pct(state.crunch ?? 0)}`;
-  crunchEl.hidden = false;
+  crunchEl.textContent = `${pct(state.crunch ?? 0)} risk`;
+  crunchEl.setAttribute("aria-label", `the chance that any deadline slips: ${pct(state.crunch ?? 0)}`);
+  crunchEl.hidden = !(state.tasks ?? []).some((task) => task.due);
   reviewsEl.textContent = `${state.reviews_due ?? 0} due`;
   reviewsEl.hidden = !state.reviews_due;
 }
@@ -151,6 +166,72 @@ function renderNav() {
   moreEl.querySelector("summary").textContent = inside ? inside.textContent : "More";
   moreEl.classList.toggle("current", !!inside);
   moreEl.open = false;
+  titleEl.textContent = navEl.querySelector(`[data-route="${route}"]`)?.textContent ?? (route === "spot" ? "Spot the error" : route);
+}
+
+const draftForms = () => [...screenEl.querySelectorAll("form[data-draft]")];
+const formKey = (form) => JSON.stringify({ ...form.dataset });
+const isChoice = (field) => field.type === "radio" || field.type === "checkbox";
+const draftFields = (form) => [...form.elements].filter((field) =>
+  field.name && !field.disabled && ["INPUT", "TEXTAREA", "SELECT"].includes(field.tagName)
+  && !["password", "file"].includes(field.type) && !field.multiple);
+
+/** Remember what is typed but not sent, except in the form that was just sent. */
+function keepDrafts(sent = "") {
+  const kept = {};
+  for (const form of draftForms()) {
+    const key = formKey(form);
+    if (key === sent) continue;
+    const typed = draftFields(form)
+      .map((field, index) => ({ index, name: field.name, value: isChoice(field) ? field.checked : field.value, field }))
+      .filter(({ field, value }) => {
+        if (isChoice(field)) return value !== field.defaultChecked;
+        if (field.tagName === "SELECT") return ![...field.options].some((o) => o.defaultSelected && o.value === value) && field.selectedIndex > 0;
+        return value !== field.defaultValue;
+      })
+      .map(({ index, name, value }) => ({ index, name, value }));
+    if (typed.length) kept[key] = typed;
+  }
+  drafts[route] = kept;
+}
+
+function restoreDrafts() {
+  const kept = drafts[route] ?? {};
+  for (const form of draftForms()) {
+    const fields = draftFields(form);
+    for (const { index, name, value } of kept[formKey(form)] ?? []) {
+      const field = fields[index];
+      if (field?.name !== name) continue;
+      if (isChoice(field)) field.checked = value;
+      else field.value = value;
+      const fold = field.closest("details");
+      if (fold) fold.open = true;
+    }
+  }
+  dirty = !formClean();
+}
+
+/** How to find the focused control again after the screen is redrawn. */
+function focusMark() {
+  const el = document.activeElement;
+  if (!el || !screenEl.contains(el)) return null;
+  const owner = el.closest("form[data-act], [data-act]");
+  return { id: el.id, name: el.name ?? "", tag: el.tagName, owner: owner ? JSON.stringify({ ...owner.dataset }) : "",
+    top: el.getBoundingClientRect().top };
+}
+
+function restoreFocus(mark, wasOpen) {
+  const wanted = screenEl.querySelector("[data-focus]");
+  if (wanted && !wasOpen) return wanted.focus(); // a panel that just opened
+  if (!mark) return;
+  const same = [...screenEl.querySelectorAll("button, input, select, textarea, a, summary, [tabindex]")].find((el) => {
+    if (mark.id) return el.id === mark.id;
+    if (el.tagName !== mark.tag || (el.name ?? "") !== mark.name) return false;
+    const owner = el.closest("form[data-act], [data-act]");
+    return (owner ? JSON.stringify({ ...owner.dataset }) : "") === mark.owner;
+  });
+  if (same && !same.disabled) same.focus({ preventScroll: true });
+  else titleEl.focus({ preventScroll: true }); // what was focused is gone: stay on the screen, not at the page's top
 }
 
 function renderScreen() {
@@ -162,13 +243,17 @@ function renderScreen() {
     return;
   }
   // a section the person opened or closed stays that way when fresh data redraws the screen
+  const mark = focusMark();
+  const wasOpen = !!screenEl.querySelector("[data-focus]");
   const folds = new Map([...screenEl.querySelectorAll("details[data-keep]")].map((el) => [el.dataset.keep, el.open]));
   screenEl.innerHTML = screen.html(state, extra);
   for (const el of screenEl.querySelectorAll("details[data-keep]")) {
     if (folds.has(el.dataset.keep)) el.open = folds.get(el.dataset.keep);
   }
+  restoreDrafts();
   updateElapsed();
   if (typeof screen.after === "function") screen.after(screenEl);
+  restoreFocus(mark, wasOpen);
 }
 
 function maybeRender() {
@@ -200,12 +285,17 @@ async function loadExtra() {
   const screen = screens[route] ?? screens.today;
   if (typeof screen.load !== "function") {
     extra = {};
+    loadFailed = "";
     return;
   }
+  const mine = route;
   try {
-    extra = (await screen.load(context())) ?? {};
+    const loaded = (await screen.load(context())) ?? {};
+    if (mine !== route) return; // an answer for a screen that is no longer shown
+    extra = loaded;
     loadFailed = "";
   } catch (error) {
+    if (mine !== route) return;
     loadFailed = error instanceof Error ? error.message : String(error);
   }
 }
@@ -220,16 +310,27 @@ async function enterScreen() {
   }
 }
 
-async function refresh() {
+async function refresh(draw = true) {
   try {
     state = await api("GET", "/api/state");
     arrivedAt = performance.now();
     bannerEl.hidden = true;
     renderHeader();
-    maybeRender();
+    if (draw) maybeRender();
   } catch {
     bannerEl.textContent = "pm ui is not answering";
     bannerEl.hidden = false;
+  }
+}
+
+/** Fetch what the screen shows. Together, unless the screen has to see the new state before it asks for its own data. */
+async function reload() {
+  if (typeof (screens[route] ?? screens.today).enter === "function") {
+    await loadExtra();
+    await refresh();
+  } else {
+    await Promise.all([loadExtra(), refresh(false)]);
+    maybeRender();
   }
 }
 
@@ -275,7 +376,7 @@ function runAction(name, data) {
   if (action) return run(action, data);
 }
 
-async function run(action, data) {
+async function run(action, data, sent) {
   if (busy) {
     // a quick double click is dropped quietly; a click during a slow call gets told
     if (Date.now() - busySince > 1000) toast("still working on the last action, try again in a moment");
@@ -288,10 +389,10 @@ async function run(action, data) {
   liveTimers.clear();
   try {
     await action(data, context());
+    keepDrafts(sent);
     dirty = false;
     renderedKey = "";
-    await loadExtra();
-    await refresh();
+    await reload();
   } catch (error) {
     toast(error instanceof Error ? error.message : String(error));
   } finally {
@@ -332,7 +433,7 @@ screenEl.addEventListener("submit", (event) => {
   for (const select of form.querySelectorAll("select[multiple]")) {
     data[select.name] = formData.getAll(select.name);
   }
-  run(action, data);
+  run(action, data, formKey(form));
 });
 
 async function runDialog(action, data) {
@@ -529,36 +630,42 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+async function showScreen() {
+  const mine = route;
+  // a screen that opens something first looks at the state; the others load at the same time
+  if (typeof (screens[route] ?? screens.today).enter === "function") {
+    await refresh(false);
+    await enterScreen();
+    await loadExtra();
+  } else {
+    await Promise.all([refresh(false), loadExtra()]);
+  }
+  if (mine !== route) return; // left again meanwhile
+  renderedKey = "";
+  maybeRender();
+}
+
 window.addEventListener("hashchange", async () => {
   for (const timer of liveTimers.values()) clearTimeout(timer);
   liveTimers.clear();
+  if (!loadFailed) keepDrafts();
   route = routeOf(location.hash);
   dirty = false;
+  extra = {};
+  screenEl.replaceChildren(); // nothing of the last screen can be clicked, or carry its focus, into this one
   renderNav();
-  await enterScreen();
-  await loadExtra();
-  renderedKey = "";
-  maybeRender();
+  await showScreen();
+  if (document.activeElement === document.body || navEl.contains(document.activeElement)) titleEl.focus({ preventScroll: true });
 });
 
-async function backgroundRefresh() {
-  await loadExtra();
-  await refresh();
-}
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) backgroundRefresh();
+  if (!document.hidden) reload();
 });
 
-setInterval(backgroundRefresh, 60000);
+setInterval(reload, 60000);
 setInterval(updateElapsed, 1000);
 
 screenEl.innerHTML = '<p class="muted">loading…</p>';
 renderNav();
-(async () => {
-  await refresh();
-  await enterScreen();
-  await loadExtra();
-  renderedKey = "";
-  maybeRender();
-})();
+showScreen();

@@ -7,11 +7,13 @@ import sqlite3
 import traceback
 from collections.abc import Callable, Mapping
 from datetime import datetime
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
+from pm import key as keys
 from pm.api import Raw, handle
 from pm.db import connect
 
@@ -23,9 +25,18 @@ CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/mathj
        "font-src 'self' https://cdn.jsdelivr.net/npm/mathjax@3.2.2/; "
        "img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 MAX_BODY = 65536
+COOKIE_DAYS = 400  # the longest browsers keep one
+LOCKED = "this browser isn't connected to pm yet: run pm ui in a terminal"
+LOCKED_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>pm</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/ui/app.css"></head><body><main id="screen"><div class="card"><h1>Connect this browser</h1>
+<p>In a terminal, run</p><p><code>pm ui</code></p>
+<p class="muted">It opens this page again, signed in, and this browser stays connected. Other accounts on this computer can't
+get in.</p></div></main></body></html>""".encode()
 _NAME = re.compile(r"[a-z0-9_-]+\.(html|css|js|svg)")
 _TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css",
-          ".js": "text/javascript", ".svg": "image/svg+xml"}
+          ".js": "text/javascript", ".svg": "image/svg+xml",
+          ".webmanifest": "application/manifest+json"}
 
 
 def _header(headers: Mapping[str, str], name: str) -> str | None:
@@ -60,6 +71,10 @@ class Server(ThreadingHTTPServer):
     # on Unix this only skips the wait after a restart; on Windows it would let two servers share the port, unnoticed
     allow_reuse_address = os.name != "nt"
 
+    def __init__(self, *args):
+        self.links = keys.Links()
+        super().__init__(*args)
+
     def server_bind(self) -> None:
         if os.name == "nt":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
@@ -67,9 +82,9 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 
-# shortcut: any program on this machine can call the API, add a token if the laptop is shared
 def make_server(db_path: str | Path, port: int,
-                now: Callable[[], datetime]) -> ThreadingHTTPServer:
+                now: Callable[[], datetime], key: str | None = None) -> Server:
+    """key None lets every program on this computer in; serve never does that."""
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             self._dispatch("GET")
@@ -100,6 +115,15 @@ def make_server(db_path: str | Path, port: int,
                 if reason is not None:
                     status = 405 if reason == "use GET or POST" else 403
                     self._send(status, {"error": reason}, path)
+                elif method == "GET" and path == "/" and (code := parse_qs(target.query).get("code")):
+                    self._enter(code[-1])
+                elif not self._known(path):
+                    if path == "/":
+                        self._send(401, LOCKED_PAGE, path, _TYPES[".html"])
+                    else:
+                        self._send(401, {"error": LOCKED}, path)
+                elif (method, path) == ("POST", "/api/link"):
+                    self._send(200, {"code": server.links.new()}, path)
                 elif path.startswith("/api/"):
                     self._api(method, path, target.query)
                 elif method == "GET":
@@ -112,6 +136,33 @@ def make_server(db_path: str | Path, port: int,
                     self._send(500, {"error": "internal error"}, path)
                 except Exception:
                     pass
+
+        def _known(self, path: str) -> bool:
+            """Whether this request may see path: it carries the key, or there is nothing private there."""
+            if key is None or path == "/api/ping" or path.startswith("/ui/"):
+                return True
+            scheme, _, token = (self.headers.get("Authorization") or "").partition(" ")
+            if scheme.lower() == "bearer" and keys.same(token, key):
+                return True
+            try:
+                cookie = SimpleCookie(self.headers.get("Cookie") or "").get(self._cookie())
+            except CookieError:
+                return False
+            return cookie is not None and keys.same(cookie.value, key)
+
+        def _cookie(self) -> str:
+            return f"pm_{self.server.server_port}"  # cookies ignore the port, and two pm uis have two keys
+
+        def _enter(self, code: str) -> None:
+            """The one-time link: trade its code for a cookie."""
+            self.send_response(303)
+            if key is not None and server.links.use(code):
+                self.send_header("Set-Cookie", f"{self._cookie()}={key}; Path=/; Max-Age={COOKIE_DAYS * 86400}; HttpOnly; SameSite=Lax")
+            self.send_header("Location", "/")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def _api(self, method: str, path: str, query_string: str) -> None:
             body: dict = {}
@@ -190,9 +241,12 @@ def make_server(db_path: str | Path, port: int,
     return server
 
 
-def serve(db_path: str | Path, port: int, now: Callable[[], datetime]) -> int:
-    server = make_server(db_path, port, now)
+def serve(db_path: str | Path, port: int, now: Callable[[], datetime], ready: Callable[[str], None] | None = None) -> int:
+    """ready gets a link that signs a browser in, once the port is ours."""
+    server = make_server(db_path, port, now, keys.load(db_path))
     try:
+        if ready is not None:
+            ready(f"http://127.0.0.1:{port}/?code={server.links.new()}")
         server.serve_forever()
     except KeyboardInterrupt:
         return 0

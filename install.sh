@@ -2,7 +2,8 @@
 # Installs or updates pm on Linux and macOS, then starts its guided setup.
 #   curl -LsSf https://raw.githubusercontent.com/Krishnasai2008/prod-max/main/install.sh | sh
 # Needs no git and no administrator. Settings, for special cases:
-#   PM_SOURCE   what to install instead of the main branch (a folder or an address)
+#   PM_VERSION  a version to install instead of the latest one, like 0.18.0; "main" is the newest code, untested
+#   PM_SOURCE   what to install instead: a folder or an address
 #   PM_SETUP    "yes" takes the defaults without asking, "no" skips the setup
 set -eu
 
@@ -18,7 +19,6 @@ main() {
         die "run it without sudo: pm installs into your own home folder"
     fi
 
-    source=${PM_SOURCE:-https://github.com/Krishnasai2008/prod-max/archive/refs/heads/main.zip}
     PATH="$HOME/.local/bin:$PATH"
     export PATH
 
@@ -32,6 +32,16 @@ main() {
             die "curl or wget is needed"
         fi
         command -v uv >/dev/null 2>&1 || die "uv was installed but isn't on PATH; open a new terminal and run this again"
+    fi
+
+    source=${PM_SOURCE:-}
+    if [ -z "$source" ]; then
+        version=${PM_VERSION:-$(latest)}
+        case "${version#v}" in
+            '' | main) source=$REPO/archive/refs/heads/main.zip ;;
+            *[!0-9.]*) die "PM_VERSION should look like 0.18.0" ;;
+            *) source=$REPO/archive/refs/tags/v${version#v}.zip ;;
+        esac
     fi
 
     say "Installing pm..."
@@ -63,6 +73,19 @@ main() {
     esac
 }
 
+# The latest release, from where GitHub's "latest" page leads; empty when there is no telling.
+latest() {
+    if command -v curl >/dev/null 2>&1; then
+        page=$(curl -LsS -o /dev/null -w '%{url_effective}' "$REPO/releases/latest" 2>/dev/null) || page=
+    else
+        page=$(wget --spider -S "$REPO/releases/latest" 2>&1 | sed -n 's/^ *[Ll]ocation: *//p' | tail -1) || page=
+    fi
+    case "$page" in
+        */releases/tag/v0.17.0) ;; # older than this installer
+        */releases/tag/v*) printf '%s' "${page##*/}" ;;
+    esac
+}
+
 address() {
     case "$1" in
         *://*) printf '%s' "$1" ;;
@@ -70,5 +93,6 @@ address() {
     esac
 }
 
+REPO=https://github.com/Krishnasai2008/prod-max
 ORIGINAL_PATH=$PATH
 main "$@"

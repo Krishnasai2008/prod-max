@@ -22,7 +22,8 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/Kri
 
 It needs no administrator, git or Python: it installs [uv](https://docs.astral.sh/uv/), which brings its own Python,
 then `pm`, then asks a few questions (`pm setup`). Every question can be skipped, and you can run `pm setup` again at
-any time. **To update, run the same line again**; your data and settings stay.
+any time. **To update, run the same line again**; your data and settings stay. You get the latest release
+([what changed](CHANGELOG.md)); to go back to an older one, set `PM_VERSION`, like `PM_VERSION=0.18.0`, before the line.
 
 Something not working? `pm doctor` shows what is set up and how to fix what isn't. Step-by-step guides with the
 optional parts: [Linux](SETUP-linux.md), [macOS](SETUP-mac.md), [Windows](SETUP-windows.md).

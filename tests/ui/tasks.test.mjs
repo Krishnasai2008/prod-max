@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { esc } from "../../pm/ui/lib.js";
-import { html, actions, load } from "../../pm/ui/tasks.js";
+import { html, actions, input, load, showTime, timeList } from "../../pm/ui/tasks.js";
 import { STATE } from "./fixture.mjs";
 
 const FINISHED = [
@@ -36,7 +36,10 @@ function fakeCtx(overrides = {}) {
   return { ctx, calls };
 }
 
-test.afterEach(() => actions.cancel());
+test.afterEach(() => {
+  actions.cancel();
+  actions.closeTime();
+});
 
 test("html shows open tasks in order, their columns and the finished list", () => {
   const out = html(STATE, { finished: FINISHED });
@@ -55,7 +58,7 @@ test("html escapes titles in the open list and the finished list", () => {
   const state = { ...STATE, tasks: [{ ...STATE.tasks[0], title }] };
   const out = html(state, { finished: [{ ...FINISHED[0], title }] });
   const escaped = "&lt;img src=x onerror=alert(1)&gt; &amp; co";
-  assert.equal(out.split(escaped).length - 1, 2);
+  assert.ok(out.includes(`<span>${escaped}</span>`) && out.includes(`<span>${escaped}</span><span class="muted">`));
   assert.ok(!out.includes("<img"));
 });
 
@@ -94,7 +97,7 @@ test("edit draws the save form with the escaped title and locked estimate", () =
   const state = { ...STATE, tasks: [{ ...STATE.tasks[0], title }] };
   actions.edit({ id: "3" });
   const out = html(state, {});
-  assert.match(out, /<form data-act="save" data-id="3"/);
+  assert.match(out, /<form data-act="save" data-draft data-id="3"/);
   assert.ok(out.includes(`value="${esc(title)}"`));
   assert.match(out, /name="est" value="4h" disabled/);
   assert.match(out, /locked: time is logged/);
@@ -103,7 +106,7 @@ test("edit draws the save form with the escaped title and locked estimate", () =
 test("edit leaves the estimate enabled when no time is logged", () => {
   actions.edit({ id: "4" });
   const out = html(STATE, {});
-  assert.match(out, /<form data-act="save" data-id="4"/);
+  assert.match(out, /<form data-act="save" data-draft data-id="4"/);
   assert.doesNotMatch(out, /name="est" value="1h" disabled/);
 });
 
@@ -187,7 +190,7 @@ test("load fetches the finished tasks", async () => {
   };
   const extra = await load(ctx);
   assert.deepEqual(calls, [["GET", "/api/finished"]]);
-  assert.deepEqual(extra, { finished: FINISHED });
+  assert.deepEqual(extra, { finished: FINISHED, time: null });
 });
 
 test("links show as chips: files open through pm, addresses are plain links", () => {
@@ -196,7 +199,9 @@ test("links show as chips: files open through pm, addresses are plain links", ()
   assert.ok(out.includes("~/os/lab3.pdf"));
   assert.ok(out.includes('<a href="https://example.com/lab3" target="_blank" rel="noopener noreferrer">'));
   assert.ok(out.includes('data-act="dropLink" data-id="3" data-link="2"'));
-  assert.ok(out.includes('<form data-act="addLink" data-id="4"'));
+  assert.ok(!out.includes('data-act="addLink"'));
+  actions.edit({ id: "4" });
+  assert.ok(html(STATE, {}).includes('<form data-act="addLink" data-draft data-id="4"'));
 });
 
 test("a link that is not http(s) is never drawn as a link, and text is escaped", () => {
@@ -229,4 +234,76 @@ test("opening a link that is gone says so", async () => {
   const { ctx } = fakeCtx({ api: async () => ({ opened: 0, skipped: ["gone ~/x.pdf"] }), toast: (m) => toasts.push(m) });
   await actions.openLink({ id: "3", link: "4" }, ctx);
   assert.deepEqual(toasts, ["gone ~/x.pdf"]);
+});
+
+const TIME = { id: 3, sessions: [
+  { id: 11, start: "2026-11-08T09:15:00", minutes: 45, running: false, logged: false, doubtful: false },
+  { id: 12, start: "2026-11-08T22:00:00", minutes: 660, running: false, logged: false, doubtful: true },
+  { id: 13, start: "2026-11-09T09:15:00", minutes: 45, running: true, logged: false, doubtful: false },
+] };
+
+test("the time on a task can be corrected or removed, except a running timer", async () => {
+  const out = timeList(TIME);
+  assert.ok(out.includes('data-session="11"') && out.includes("2026-11-08 09:15") && out.includes('value="45m"'));
+  assert.equal((out.match(/is that right/g) ?? []).length, 1);
+  assert.ok(!out.includes('data-session="13"'));
+  const { ctx, calls } = fakeCtx();
+  await actions.setTime({ session: "12", duration: "2h" }, ctx);
+  await actions.dropTime({ session: "11", length: "45m" }, ctx);
+  assert.deepEqual(calls, [["POST", "/api/sessions/12", { duration: "2h" }], ["POST", "/api/sessions/11/drop", undefined]]);
+});
+
+test("load brings the time of the task that is open, and survives one that is gone", async () => {
+  showTime(1);
+  const paths = [];
+  const api = async (_method, path) => {
+    paths.push(path);
+    if (path.endsWith("/time")) throw new Error("no task #1");
+    return { tasks: FINISHED };
+  };
+  assert.deepEqual(await load({ api }), { finished: FINISHED, time: null });
+  assert.deepEqual(paths, ["/api/finished", "/api/tasks/1/time"]);
+  assert.ok(html(STATE, { finished: FINISHED, time: TIME }).includes('data-act="closeTime" data-id="1"'));
+});
+
+test("a finished task with a forgotten timer is pointed out", () => {
+  assert.ok(html(STATE, { finished: [{ ...FINISHED[0], doubtful: true }] }).includes("check the time"));
+});
+
+test("done after a very long timer offers to correct it", async () => {
+  const toasts = [];
+  const { ctx } = fakeCtx({ api: async () => ({ minutes: 660, long: true }), toast: (...args) => toasts.push(args) });
+  await actions.done({ id: "3" }, ctx);
+  assert.deepEqual(toasts, [["#3 done, but its timer ran 11h", { label: "Correct it", act: "fixTime", id: "3" }]]);
+});
+
+const MANY = { ...STATE, tasks: ["maths sheet", "os lab", "essay", "db quiz", "reading", "slides", "poster"].map((title, i) => ({
+  ...STATE.tasks[1], id: 10 + i, title, course: i % 2 ? "os" : "db", est_min: 60 + i, p_late: i / 10, due: i === 2 ? null : `2026-11-${20 - i}`,
+  behind: false })) };
+const order = (out) => [...out.matchAll(/task-title"><span>([^<]*)/g)].map((m) => m[1]);
+const find = (name, value) => {
+  let out = "";
+  actions.find({ name, value }, { patch: (_id, list) => (out = list) });
+  return out;
+};
+
+test("a long list can be searched, narrowed to a course and put in another order", () => {
+  assert.ok(!html(STATE, {}).includes('data-act="find"'));
+  const out = html(MANY, {});
+  assert.ok(out.includes('data-act="find"'));
+  assert.equal(order(out)[0], "poster"); // the first due date
+  assert.equal(order(out).at(-1), "essay"); // none
+  assert.deepEqual(order(find("q", "OS qui")), ["db quiz"]);
+  assert.ok(find("q", "zzz").includes("no task matches"));
+  find("q", "");
+  assert.deepEqual(order(find("course", "os")), ["slides", "db quiz", "os lab"]);
+  find("course", "");
+  assert.equal(order(find("sort", "est"))[0], "poster");
+  assert.equal(order(find("sort", "new"))[0], "poster");
+  assert.equal(order(find("sort", "risk"))[0], "poster");
+  input({ target: { dataset: { act: "find" }, name: "q", value: "essay" } });
+  assert.deepEqual(order(html(MANY, {})), ["essay"]);
+  actions.edit({ id: "11" });
+  assert.ok(html(MANY, {}).includes('data-act="save"'), "an open panel stays whatever the search says");
+  html(STATE, {}); // few tasks again: the filters go
 });

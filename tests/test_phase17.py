@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 from pm import agent, bank, grade, lh, suggest
 from pm.api import handle
@@ -286,6 +287,18 @@ class TestEveryday(CliCase):
         self.assertTrue(Path(f"{path}.v12.bak").is_file())
         connect(path).close()
         self.assertEqual(len(list(Path(self.d.name).glob("old.db.v*.bak"))), 1)
+
+    def test_doctor_warns_about_notes_in_a_public_repo(self):
+        folder = Path(self.d.name) / "site"
+        folder.mkdir()
+        self.assertEqual(self.pm("set", "notes_dir", str(folder))[0], 0)
+        answer = mock.MagicMock()
+        for origin, private, warned in (("git@github.com:me/site.git", False, True), ("https://github.com/me/site", False, True),
+                                        ("https://github.com/me/site", True, False), ("https://gitlab.com/me/site", False, False)):
+            answer.return_value.__enter__.return_value.read.return_value = json.dumps({"private": private}).encode()
+            with self.subTest(origin=origin, private=private), mock.patch("pm.cli.urlopen", answer), \
+                    mock.patch("pm.cli.subprocess.run", return_value=mock.Mock(stdout=origin + "\n")):
+                self.assertEqual("your notes are in me/site, which everyone can read" in self.pm("doctor")[1], warned)
 
     def test_doctor(self):
         from unittest import mock

@@ -46,6 +46,8 @@ jobs:
       - run: uvx ruff@0.15.1 check .
       - run: shellcheck install.sh notes-site/build.sh scripts/smoke.sh
       - run: scripts/smoke.sh
+      - name: The changelog has this version
+        run: grep -q "^## $(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)" CHANGELOG.md
       - run: sudo apt-get update -q && sudo apt-get install -yq ghostscript poppler-utils sqlite3
       - run: node scripts/ui-smoke.mjs
         env:

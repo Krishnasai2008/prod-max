@@ -5,7 +5,7 @@
 // Needs Firefox, ps2pdf (ghostscript), pdftoppm (poppler) and the sqlite3 program, and free ports 8398/9223.
 // CI runs it on Linux with UI_SMOKE_REQUIRED=1, which turns the skip into a failure.
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -83,6 +83,10 @@ async function main() {
     await sleep(500);
   }
 
+  // the app asks for its key; this script plays a second program that has it
+  const KEY = { Authorization: `Bearer ${readFileSync(`${env.PM_DB}.key`, "utf8").trim()}` };
+  const { code } = await fetch(`${U}/api/link`, { method: "POST", headers: { ...KEY, "Content-Type": "application/json" }, body: "{}" }).then((r) => r.json());
+
   // --- WebDriver BiDi client ---
   const ws = new WebSocket(`ws://127.0.0.1:${BIDI}/session`);
   let id = 0;
@@ -128,6 +132,15 @@ async function main() {
   const state = (expr) => js(`fetch("/api/state").then(r => r.json()).then(s => ${expr})`);
   const refreshNow = `document.dispatchEvent(new Event("visibilitychange"))`;
 
+  // --- signing in ---
+  await go("/");
+  check("a browser that isn't connected is told what to do", await js(`document.body.textContent.includes("Connect this browser")`));
+  check("and gets no data", (await js(`fetch("/api/state").then(r => r.status)`)) === 401);
+  await go(`/?code=${code}`);
+  check("the one-time link lets it in and leaves the address", await until(`location.search === "" && !!document.querySelector("#nav")`));
+  check("the link works once", (await fetch(`${U}/?code=${code}`, { redirect: "manual" })).headers.get("set-cookie") === null);
+  logs.length = 0; // the refused request above is in the console
+
   // --- Today ---
   await size(1280, 1000);
   await go("/#/today");
@@ -167,6 +180,11 @@ async function main() {
   await js(`(() => { const f = document.querySelector('form[data-act="add"]'); f.title.value = "Bad"; f.est.value = "soon"; f.requestSubmit(); })()`);
   check("bad input toasts", await until(`/bad duration/.test(document.querySelector('#toast').textContent)`));
   check("bad input keeps the text", (await js(`document.querySelector('form[data-act="add"]').title.value`)) === "Bad");
+  await js(`document.querySelector('form[data-act="add"]').title.dispatchEvent(new Event("input", {bubbles: true}))`);
+  await go("/#/risk");
+  await until(`!!document.querySelector('#risk-out')`);
+  await go("/#/tasks");
+  check("a half-typed task is still there after a visit to another screen", await until(`document.querySelector('form[data-act="add"]')?.title.value === "Bad"`));
   await js(`(() => { const f = document.querySelector('form[data-act="add"]'); f.title.value = ""; f.est.value = "";
     const r = f.querySelector('input[value="shallow"]'); r.checked = true; r.dispatchEvent(new Event("change", {bubbles: true})); })()`);
   pm("log", "1", "5m");
@@ -176,14 +194,17 @@ async function main() {
   await js(`(() => { const r = document.querySelector('form[data-act="add"] input[value="deep"]'); r.checked = true; r.dispatchEvent(new Event("change", {bubbles: true})); })()`);
   const newId = await state(`s.tasks.find(t => t.title === "New from page").id`);
   await js(`document.querySelector('button[data-act="edit"][data-id="${newId}"]').click()`);
-  check("edit opens", await until(`!!document.querySelector('form[data-act="save"]')`));
+  check("edit opens, with the title focused", await until(`!!document.querySelector('form[data-act="save"]') && document.activeElement?.id === "edit-title-${newId}"`));
   await js(`(() => { const f = document.querySelector('form[data-act="save"]'); f.title.value = "Renamed"; f.requestSubmit(); })()`);
   check("edit saves", await until(`${text}.includes("Renamed") && !document.querySelector('form[data-act="save"]')`));
   await js(`document.querySelector('button[data-act="edit"][data-id="2"]').click()`);
+  check("the panel lists the logged time", await until(`!!document.querySelector('form[data-act="setTime"]')`));
   check("estimate locked once time is logged", await until(`document.querySelector('form[data-act="save"] input[name="est"]')?.disabled === true`));
   await shot("tasks-edit");
   await js(`document.querySelector('button[data-act="cancel"]').click()`);
   check("cancel", await until(`!document.querySelector('form[data-act="save"]')`));
+  await js(`document.querySelector('button[data-act="edit"][data-id="${newId}"]').click()`);
+  await until(`!!document.querySelector('button[data-act="drop"][data-id="${newId}"]')`);
   await js(`window.confirm = () => true; document.querySelector('button[data-act="drop"][data-id="${newId}"]').click()`);
   check("drop", await until(`!${text}.includes("Renamed")`));
   await js(`document.querySelector('#toast button').click()`);
@@ -427,10 +448,10 @@ async function main() {
   check("a .sh file has no Open button, a note has one", await js(`!${fileCard("build.sh")}.querySelector('[data-act="open"]') && !!${fileCard("os-paging.md")}.querySelector('[data-act="open"]')`));
   await js(`(() => { const c = document.querySelector('#screen select[name="course"]'); c.value = "os"; c.dispatchEvent(new Event("input", {bubbles: true})); })()`);
   check("the course filter narrows the results", await until(`${text}.includes("1 match") && !!${fileCard("os-paging.md")}`));
-  const apiFiles = (q) => fetch(`${U}/api/files?q=${encodeURIComponent(q)}`).then((r) => r.json());
+  const apiFiles = (q) => fetch(`${U}/api/files?q=${encodeURIComponent(q)}`, { headers: KEY }).then((r) => r.json());
   check("a query with FTS syntax doesn't fail", Array.isArray((await apiFiles('"a" AND (')).hits));
   const sh = (await apiFiles("echo")).hits.find((h) => h.name === "build.sh");
-  const openSh = await fetch(`${U}/api/files/${sh.id}/open`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+  const openSh = await fetch(`${U}/api/files/${sh.id}/open`, { method: "POST", headers: { ...KEY, "Content-Type": "application/json" }, body: "{}" });
   check("the API refuses to open a .sh file", openSh.status === 400 && /won't open a \.sh file/.test((await openSh.json()).error));
   await shot("files");
 
@@ -465,7 +486,7 @@ async function main() {
   await js(`document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape"}))`);
 
   // --- the guard, from a real HTTP client ---
-  const post = (headers) => fetch(`${U}/api/tasks`, { method: "POST", headers, body: '{"title":"x","est":"1h"}' }).then((r) => r.status);
+  const post = (headers) => fetch(`${U}/api/tasks`, { method: "POST", headers: { ...KEY, ...headers }, body: '{"title":"x","est":"1h"}' }).then((r) => r.status);
   check("cross-site POST refused", (await post({ "Content-Type": "application/json", Origin: "https://evil.example" })) === 403);
   check("text/plain POST refused", (await post({ "Content-Type": "text/plain" })) === 403);
 

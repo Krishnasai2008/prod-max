@@ -1,7 +1,8 @@
 # Installs or updates pm on Windows, then starts its guided setup.
 #   powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/Krishnasai2008/prod-max/main/install.ps1 | iex"
 # Needs no git and no administrator. Settings, for special cases:
-#   $env:PM_SOURCE   what to install instead of the main branch (a folder or an address)
+#   $env:PM_VERSION  a version to install instead of the latest one, like 0.18.0; "main" is the newest code, untested
+#   $env:PM_SOURCE   what to install instead: a folder or an address
 #   $env:PM_SETUP    "yes" takes the defaults without asking, "no" skips the setup
 
 # In a function, and without `exit`: run through iex, that would close the person's own window.
@@ -13,7 +14,24 @@ function Install-Pm {
     # Windows PowerShell on older Windows 10 still offers TLS 1.0 first, which GitHub refuses
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    $source = if ($env:PM_SOURCE) { $env:PM_SOURCE } else { 'https://github.com/Krishnasai2008/prod-max/archive/refs/heads/main.zip' }
+    $repo = 'https://github.com/Krishnasai2008/prod-max'
+    if ($env:PM_SOURCE) { $source = $env:PM_SOURCE }
+    else {
+        $version = $env:PM_VERSION
+        if (-not $version) {
+            # The latest release, from where GitHub's "latest" page leads
+            try {
+                $page = (Invoke-WebRequest -UseBasicParsing "$repo/releases/latest").BaseResponse
+                $url = if ($page.ResponseUri) { $page.ResponseUri } else { $page.RequestMessage.RequestUri }
+                # v0.17.0 is older than this installer
+                if ("$url" -match '/releases/tag/v([0-9.]+)$' -and $Matches[1] -ne '0.17.0') { $version = $Matches[1] }
+            } catch { $version = '' }
+        }
+        $version = "$version" -replace '^v', ''
+        if ($version -in '', 'main') { $source = "$repo/archive/refs/heads/main.zip" }
+        elseif ($version -match '^[0-9.]+$') { $source = "$repo/archive/refs/tags/v$version.zip" }
+        else { throw 'PM_VERSION should look like 0.18.0' }
+    }
     if ($source -notmatch '://') { $source = ([Uri](Resolve-Path -LiteralPath $source).ProviderPath).AbsoluteUri }
     $hadPath = $env:Path
 

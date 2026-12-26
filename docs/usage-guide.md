@@ -288,7 +288,7 @@ What each part means:
 - **late N%**: the chance this task misses its deadline if you work what is left of today and
   `hours_per_day` from tomorrow.
 - **start by**: the latest day you can start this task and still finish on time 95% of the time.
-  `BEHIND` means a bad run of luck would already make it late.
+  `BEHIND` means it is more likely late than not, even if you start now.
 - **crunch risk**: the chance that *at least one* deadline slips. This is the number to watch in
   busy weeks.
 - **start the queue by**: the earliest of the start-by dates.
@@ -789,7 +789,7 @@ Reviews ask "do you remember it?". A test asks "can you do it, now, against the 
 From your notes: any section with an `**Answer**` paragraph is already a question.
 
 ```
-pm q import ~/prod-max/notes-site/docs/os/paging.md --topic paging
+pm q import ~/my-notes/notes-site/docs/os/paging.md --topic paging
 added 6 questions to paging
 ```
 
@@ -1363,7 +1363,7 @@ Set `notes_dir` to your site's `docs` folder and every review item from a note t
 at the heading when the item is a heading:
 
 ```
-pm set notes_dir ~/prod-max/notes-site/docs
+pm set notes_dir ~/my-notes/notes-site/docs
 ```
 
 The app's Review screen then also shows **open on the site** after you reveal the answer.
@@ -1523,7 +1523,7 @@ their values, and `pm set KEY` shows one. An empty value clears a text setting: 
 | `watch_ignore` | *(empty)* | Folders under `watch` to skip, `:`-separated. |
 | `course_codes` | *(empty)* | `name=CODE` pairs separated by `;`, for course tags. |
 | `notes_url` | *(empty)* | `https://…` of your notes site, for `stats --push`. |
-| `notes_dir` | *(empty)* | The site's `docs` folder, e.g. `~/prod-max/notes-site/docs`, so review items link to their page on the site. |
+| `notes_dir` | *(empty)* | The site's `docs` folder, e.g. `~/my-notes/notes-site/docs`, so review items link to their page on the site. |
 | `llm_cmd` | *(empty)* | A command that reads a prompt and prints a reply. Only the model features use it; see [Letting a model help](#letting-a-model-help). |
 | `agent_daily_calls` | `0` | Model calls the background jobs may make a day (0–500); `0` is off. |
 | `new_per_day` | `10` | At most this many never-reviewed items enter the review queue in a day (1–200); the rest wait. |

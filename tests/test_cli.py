@@ -33,7 +33,22 @@ class TestCli(CliCase):
     def test_long_session_warning(self):
         self.pm("add", "x", "--est", "1h")
         self.pm("start", "1")
-        self.assertIn("warning: that ran 14h", self.pm("stop", now="2026-11-10T00:00:00")[1])
+        self.assertIn("that timer ran 14h", self.pm("stop", now="2026-11-10T00:00:00")[1])
+        self.assertIn("1  2026-11-09  10:00  14h  is that right?", self.pm("time", "1")[1])
+        self.assertIn("that timer ran 14h", self.pm("done", "1")[1])  # done asks again
+        self.assertEqual(self.pm("time", "1", "--set", "1", "2h"),
+                         (0, "#1 x: 2h logged, estimated 1h\n  1  2026-11-09  10:00  2h\n"))
+        self.assertIn("no session 4", self.pm("time", "1", "--rm", "4")[1])
+        self.assertEqual(self.pm("time", "1", "--rm", "1"), (0, "#1 x: 0m logged, estimated 1h\n"))
+
+    def test_done_asks_a_person_how_long_a_forgotten_timer_really_was(self):
+        self.pm("add", "x", "--est", "1h")
+        self.pm("start", "1")
+        with mock.patch("pm.cli.interactive", return_value=True), mock.patch("builtins.input", side_effect=["soon", "90m"]):
+            out = self.pm("done", "1", now="2026-11-10T00:00:00")[1]
+        self.assertIn("bad duration", out)
+        self.assertIn("1h30m it is", out)
+        self.assertIn("1h30m", self.pm("time", "1")[1])
 
     def test_errors(self):
         self.assertEqual(self.pm("start", "9"), (1, "error: no task #9\n"))
