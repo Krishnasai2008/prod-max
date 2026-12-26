@@ -50,7 +50,7 @@ def _ahead(conn, now: datetime, last: date, tasks, post, risks) -> dict:
     room = risk_day(conn, now).left + sum(cap_on(conn, today + timedelta(days=n)) for n in range(1, (last - today).days + 1))
     return {
         "to": last.isoformat(), "need_min": need, "room_min": room,
-        "due": [{"id": t.id, "title": t.title, "due": t.due.isoformat(), "p_late": round(by_id[t.id].p_late, 3),
+        "due": [{"id": t.id, "title": t.title, "due": t.due.isoformat(), "p_late": round(by_id[t.id].p_late, 2),
                  "start_by": by_id[t.id].start_by.isoformat(), "behind": by_id[t.id].behind} for t in due if t.id in by_id],
         "off": [{"from": o["from"].isoformat(), "to": min(o["to"], last).isoformat(), "hours": o["hours"], "note": o["note"]}
                 for o in off_days(conn, today) if o["from"] <= last],

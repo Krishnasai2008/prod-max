@@ -12,6 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
 
+from pm.api import handle
 from pm import cards, copies, ics, key, qr, uploads, web
 from pm.db import connect, extras, get_setting, put_setting
 from pm.links import add_link, links
@@ -199,6 +200,8 @@ class TestCards(Mem):
         self.assertEqual(cards.add_cards(self.c, topic, [("What is a TLB?", "# A cache\nof translations")], NOW), (1, 0))
         self.assertEqual(cards.add_cards(self.c, topic, [("What is a TLB?", "# A cache\nof translations"), ("Two?", "2")], NOW), (1, 1))
         self.assertEqual(len(topic_items(self.c, topic)), 2)
+        item = handle(self.c, "GET", "/api/review/next", {}, {}, NOW)[1]["item"]
+        self.assertEqual((item["title"], item["question"]), ("", "What is a TLB?"))  # not the name of pm's own file
         for item in topic_items(self.c, topic):
             self.c.execute("DELETE FROM items WHERE id=?", (item.id,))  # as after going back to an older backup
         self.assertEqual(cards.add_cards(self.c, topic, [("Two?", "2"), ("Two?", "2"), ("Three?", "3")], NOW), (2, 1))

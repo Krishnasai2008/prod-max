@@ -227,8 +227,10 @@ function studyCard(state) {
   if (lh.found && cards) rows.push(`${plural(cards, "card", "cards")} ready in LearnHarness`);
   const tutor = state.tutor;
   if (tutor) {
-    const where = `${esc(tutor.course || "-")} / ${esc(tutor.topic)}`;
-    rows.push(
+    const where = tutor.course ? `${esc(tutor.course)} / ${esc(tutor.topic)}` : esc(tutor.topic);
+    const on = new Set(state.extras ?? []);
+    if (!on.has("learnharness")) rows.push(`<a href="#/study">study next: ${where}</a>`);
+    else rows.push(
       `<span>tutor next: ${where}</span> ` +
         `<button type="button" class="btn" data-act="copyOpening" data-topic="${esc(tutor.topic_id)}">Copy opening message</button> ` +
         `<button type="button" class="btn" data-act="copyOpening" data-topic="${esc(tutor.topic_id)}" data-practice="1">Copy for practice</button>` +
@@ -236,7 +238,7 @@ function studyCard(state) {
           ? `<textarea class="opening" readonly rows="8" aria-label="opening message">${esc(opening.text)}</textarea>`
           : ""),
     );
-    rows.push(`<a href="#/practice">practise: ${where}</a>`);
+    if (on.has("practice")) rows.push(`<a href="#/practice">practise: ${where}</a>`);
   }
   if (state.exam?.open) rows.push(`<a href="#/exam">a test is in progress</a>`);
   const unsorted = Number(lh.unsorted ?? 0);

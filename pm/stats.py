@@ -125,7 +125,7 @@ def _deadlines(conn, tasks: list[Task], risks: list[TaskRisk], crunch: float) ->
         "crunch": round(crunch, 3),
         "open": [
             {"title": by_id[r.task_id].title, "course": by_id[r.task_id].course,
-             "due": by_id[r.task_id].due.isoformat(), "p_late": round(r.p_late, 3),
+             "due": by_id[r.task_id].due.isoformat(), "p_late": round(r.p_late, 2),
              "start_by": r.start_by.isoformat(), "behind": r.behind}
             for r in risks
         ],

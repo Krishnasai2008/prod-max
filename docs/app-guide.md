@@ -159,10 +159,11 @@ A list of the study work that is waiting. It appears only when there is somethin
 - `N reviews due`, a link to Review;
 - `N spot-the-error cards`, a link to Spot;
 - `N cards ready in LearnHarness`, when you use LearnHarness;
-- `tutor next: course / topic` with **Copy opening message** and **Copy for practice**. Each copies a
+- `study next: course / topic`, a link to Study;
+- with LearnHarness on, `tutor next: course / topic` instead, with **Copy opening message** and **Copy for practice**. Each copies a
   ready-made first message for a new LearnHarness session on that topic. If the browser refuses the
   clipboard, the message appears in a box to copy by hand;
-- `practise: course / topic`, a link to Practice;
+- with Practice on, `practise: course / topic`, a link to it;
 - `a test is in progress`, a link to Exam;
 - `N LearnHarness sessions have no topic`, a link to Study, where you give them one.
 

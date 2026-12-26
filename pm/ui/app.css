@@ -1223,3 +1223,8 @@ details.card[open] > summary {
 .field > small { display: block; margin-top: .25rem; }
 #more summary { white-space: nowrap; }
 .week label { text-transform: capitalize; display: inline-flex; align-items: center; gap: .35rem; }
+@media (max-width: 640px) {
+  .finished { justify-content: flex-start; }
+  .finished > :first-child { flex: 1 0 100%; }
+  .finished .btn { margin-left: auto; }
+}

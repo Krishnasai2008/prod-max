@@ -423,7 +423,7 @@ class TestStatsApi(ApiCase):
         code, body = self.call("GET", "/api/stats")
         self.assertEqual(code, 200)
         [open_task] = body["deadlines"]["open"]
-        self.assertEqual(open_task["p_late"], round(self.state()["tasks"][0]["p_late"], 3))
+        self.assertEqual(open_task["p_late"], round(self.state()["tasks"][0]["p_late"], 2))
 
     def test_stats_carries_the_site_study_clock(self):
         save_notes(self.c, {"2026-11-09": 90})

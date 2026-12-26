@@ -174,7 +174,8 @@ def _review_next(conn, now: datetime) -> dict:
         "left": len(reviews),
         "held": held(conn, now, cap),
         "item": {"id": item.id, "topic": topic.name, "course": topic.course,
-                 "title": title, "question": question, "kind": kind},
+                 "title": "" if question and item.path.parent == cards.folder() else title,  # a typed card is its question
+                 "question": question, "kind": kind},
     }
 
 

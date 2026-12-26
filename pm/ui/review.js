@@ -128,7 +128,7 @@ function bet() {
   return (
     `<article class="card review">` +
     header() +
-    `<h2>${esc(item.title)}</h2>` +
+    (item.title ? `<h2>${esc(item.title)}</h2>` : "") +
     question() +
     `<form data-act="bet">` +
     `<div class="field">` +

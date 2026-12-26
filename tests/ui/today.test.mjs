@@ -216,7 +216,7 @@ test("a running test shows a link to the Exam screen", async () => {
 });
 
 test("the study card lists what is waiting", () => {
-  const out = html(STATE);
+  const out = html(stateWith({ extras: ["learnharness", "practice"] }));
   assert.ok(out.includes("<h2>Study</h2>"));
   assert.ok(out.includes('<a href="#/spot">2 spot-the-error cards</a>'));
   assert.ok(out.includes("12 cards ready in LearnHarness"));
@@ -227,11 +227,12 @@ test("the study card lists what is waiting", () => {
   assert.ok(out.includes('<a href="#/study">1 LearnHarness session has no topic</a>'));
 });
 
-test("without LearnHarness the tutor row stays", () => {
+test("without LearnHarness and practice only the topic to study next is there", () => {
   const out = html(stateWith({ lh: { found: false, cards_ready: 12, unsorted: 1 } }));
   assert.ok(!out.includes("ready in LearnHarness"));
   assert.ok(!out.includes("no topic"));
-  assert.ok(out.includes("tutor next"));
+  assert.ok(!out.includes("tutor next") && !out.includes("practise:"));
+  assert.ok(out.includes('<a href="#/study">study next: os / paging</a>'));
   const none = html(stateWith({ tutor: null }));
   assert.ok(!none.includes("tutor next"));
   assert.ok(!none.includes("practise:"));
@@ -261,7 +262,7 @@ test("copyOpening fetches the message and copies it", async () => {
       throw new Error("denied");
     };
     assert.equal(await actions.copyOpening({ topic: "3" }, ctx), "[pm:topic=3] hi");
-    assert.ok(html(STATE).includes('<textarea class="opening" readonly rows="8" aria-label="opening message">[pm:topic=3] hi</textarea>'));
+    assert.ok(html(stateWith({ extras: ["learnharness"] })).includes('<textarea class="opening" readonly rows="8" aria-label="opening message">[pm:topic=3] hi</textarea>'));
   } finally {
     if (saved) Object.defineProperty(globalThis, "navigator", saved);
     else delete globalThis.navigator;

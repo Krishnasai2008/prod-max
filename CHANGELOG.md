@@ -40,7 +40,7 @@ one: `pm` keeps a copy from before each upgrade next to it (`pm.db.v15.bak`, say
 
 **Calmer**
 
-- Exam, Practice, Bugs, Versus and LearnHarness stay out of the menu until you use them or turn them on in Settings.
+- Exam, Practice, Bugs, Versus and LearnHarness stay out of the menu and off Today until you use them or turn them on in Settings.
 - What you typed but didn't send survives a visit to another screen. "Crunch" is now called overall risk.
 - Better contrast, keyboard access and screen reader names, in the app and on the notes site.
 

@@ -292,7 +292,7 @@ function finishedSection(finished, time) {
             ? '<span class="tag">late</span>'
             : '<span class="tag">on time</span>';
       return (
-        `<li><div class="spread"><span>${esc(task.title)}${task.doubtful ? ' <span class="tag">check the time</span>' : ""}</span>` +
+        `<li><div class="spread finished"><span>${esc(task.title)}${task.doubtful ? ' <span class="tag">check the time</span>' : ""}</span>` +
         `<span class="muted">${esc(fmtMin(task.logged_min))} / ${esc(fmtMin(task.est_min))}</span><span>${esc(ratio)}</span>${late}` +
         (Number(task.logged_min) > 0
           ? `<button type="button" class="btn btn-small" data-act="${open ? "closeTime" : "openTime"}" data-id="${esc(id)}" aria-expanded="${open}">${open ? "Close" : "Time"}</button>`
