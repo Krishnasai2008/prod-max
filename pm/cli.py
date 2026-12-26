@@ -310,8 +310,10 @@ def _post(url: str, route: str, body: dict) -> dict:
         with urlopen(request, timeout=5) as response:
             return json.loads(response.read())
     except HTTPError as e:
+        with e:  # it holds the connection
+            answer = e.read()
         if e.code == 400:
-            raise ValueError(json.loads(e.read())["error"]) from None
+            raise ValueError(json.loads(answer)["error"]) from None
         if e.code == 401:
             raise ValueError(f"the pm ui on {url} uses another database or belongs to someone else: pm ui --port 8322") from None
         raise ValueError("an older pm ui is still running: pm service restart ui, or stop it where you started it") from None
