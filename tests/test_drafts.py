@@ -141,14 +141,14 @@ class TestTemplate(DraftCase):
             drafts.approve_template(self.c, "nope")
         with self.assertRaises(LookupError):
             drafts.approve_template(self.c, "../mm1-wait")
-        second.write_text(second.read_text().replace("answer = 15", "answer = 99"))
+        second.write_text(second.read_text(encoding="utf-8").replace("answer = 15", "answer = 99"), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "doesn't reproduce"):
             drafts.approve_template(self.c, "mm1-wait-2")
         self.assertTrue(second.exists())
 
     def test_a_loaded_id_is_renamed(self):
         (self.dir / "templates").mkdir()
-        (self.dir / "templates" / "mm1-wait.toml").write_text(EXAMPLE)
+        (self.dir / "templates" / "mm1-wait.toml").write_text(EXAMPLE, encoding="utf-8")
         templates.sync(self.c)
         self.assertEqual(drafts.save_template(self.c, EXAMPLE).name, "mm1-wait-2.toml")
 

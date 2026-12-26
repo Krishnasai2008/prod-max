@@ -254,7 +254,7 @@ class TestTick(unittest.TestCase):
         lines, _ = self.tick(NOW, None)
         pull_lines = [line for line in lines if line.startswith("pull failed:")]
         self.assertEqual(len(pull_lines), 1)
-        self.assertTrue(pull_lines[0].startswith("pull failed: add 'machine x.dev"))
+        self.assertTrue(pull_lines[0].startswith("pull failed: no saved login for x.dev"))
         self.assertTrue(any(line.startswith("push failed:") for line in lines))
 
     def test_backup_is_never_put(self):

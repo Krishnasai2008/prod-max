@@ -1,6 +1,6 @@
 import json
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from pm import evidence
 from pm.db import connect, get_setting

@@ -57,6 +57,7 @@ class TestDb(unittest.TestCase):
             self.addCleanup(conn.close)
             self.assertEqual(conn.execute(view).fetchone()[0], before)
             self.assertEqual(conn.execute("SELECT count(*) FROM evidence_v").fetchone()[0], 0)
+            conn.close()
 
     def test_old_database_gets_its_files_tracked(self):
         with tempfile.TemporaryDirectory() as d:
@@ -215,13 +216,14 @@ class TestDb(unittest.TestCase):
             conn = connect(path)
             self.addCleanup(conn.close)
             self.assertIn("energy", {r[1] for r in conn.execute("PRAGMA table_info(sessions)")})
+            conn.close()
 
     def test_llm_cmd_is_a_command_line_or_empty(self):
         conn = connect(":memory:")
         self.addCleanup(conn.close)
         put_setting(conn, "llm_cmd", "")
         put_setting(conn, "llm_cmd", "my-llm --model small")
-        for bad in ["echo 'unclosed", "   "]:
+        for bad in ['echo "unclosed', "   "]:
             with self.subTest(value=bad), self.assertRaisesRegex(ValueError, "^llm_cmd must be a command line"):
                 put_setting(conn, "llm_cmd", bad)
         self.assertEqual(get_setting(conn, "llm_cmd", ""), "my-llm --model small")
@@ -313,7 +315,7 @@ class TestDb(unittest.TestCase):
                     put_setting(conn, "notes_dir", "docs")
             finally:
                 os.chdir(old)
-        for value in ("/nope/x", " /tmp", "/tmp ", "~nosuchuser_zz/x"):
+        for value in ("/nope/x", " ~/", "/tmp ", "~nosuchuser_zz/x"):
             with self.subTest(value=value):
                 with self.assertRaisesRegex(
                         ValueError, "notes_dir must be a folder, like ~/prod-max/notes-site/docs"):
@@ -330,9 +332,9 @@ class TestDb(unittest.TestCase):
                         ValueError, f"{key} folders must be full paths like ~/Downloads"):
                     put_setting(conn, key, "Downloads")
                 with self.assertRaisesRegex(ValueError, "full paths"):
-                    put_setting(conn, key, "/tmp: ~/x")  # files.roots doesn't strip, so " ~/x" is relative
-                put_setting(conn, key, "/tmp:~/Downloads")
-                self.assertEqual(get_setting(conn, key, ""), "/tmp:~/Downloads")
+                    put_setting(conn, key, "~/: ~/x")  # files.roots doesn't strip, so " ~/x" is relative
+                put_setting(conn, key, "~/:~/Downloads")
+                self.assertEqual(get_setting(conn, key, ""), "~/:~/Downloads")
         put_setting(conn, "watch_ignore", "")
         self.assertEqual(get_setting(conn, "watch_ignore", "x"), "")
 
@@ -340,13 +342,13 @@ class TestDb(unittest.TestCase):
         conn = connect(":memory:")
         self.addCleanup(conn.close)
         for key in ("watch", "watch_ignore"):
-            for value in ("/tmp:~/Downloads ", " /tmp", "/tmp: ~/x"):
+            for value in ("~/:~/Downloads ", " ~/", "~/: ~/x"):
                 with self.subTest(key=key, value=value):
                     with self.assertRaisesRegex(
                             ValueError, f"{key} folders must be full paths like ~/Downloads"):
                         put_setting(conn, key, value)
-            put_setting(conn, key, ":/tmp::")
-            self.assertEqual(get_setting(conn, key, ""), ":/tmp::")
+            put_setting(conn, key, ":~/::")
+            self.assertEqual(get_setting(conn, key, ""), ":~/::")
 
     def test_put_setting_checks_ranges_and_course_codes(self):
         conn = connect(":memory:")

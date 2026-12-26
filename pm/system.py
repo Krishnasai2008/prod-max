@@ -66,6 +66,17 @@ def full_path(text: str) -> bool:
     return text.startswith("/")
 
 
+def short(path: str | Path) -> str:
+    """The path as people write it: ~ for the home folder."""
+    path, home = Path(path), Path.home()
+    if path == home:
+        return "~"
+    try:
+        return f"~{os.sep}{path.relative_to(home)}"
+    except ValueError:
+        return str(path)
+
+
 def split_command(value: str) -> list[str]:
     """A command line's words. On Windows a backslash is part of a path and only double quotes quote."""
     if not windows():

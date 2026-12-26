@@ -322,7 +322,7 @@ class TestPullNotes(unittest.TestCase):
     def test_http_401_mentions_netrc(self):
         error = HTTPError("https://x.dev/api/backup", 401, "Unauthorized", {}, None)
         with mock.patch("pm.stats.urlopen", side_effect=error):
-            with self.assertRaisesRegex(ValueError, r"pull failed: HTTP 401 \(check ~/.netrc\)"):
+            with self.assertRaisesRegex(ValueError, r"pull failed: HTTP 401 \(check ~/.netrc, or run pm login"):
                 pull_site("https://x.dev", self.netrc)
 
     def test_network_error_uses_the_pull_prefix(self):

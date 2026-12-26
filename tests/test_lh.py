@@ -167,14 +167,14 @@ class TestDataDir(LhCase):
         self.assertIsNone(lh.data_dir(self.c))
 
     def test_default_dir(self):
-        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.tmp.name}):
+        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.tmp.name, "APPDATA": self.tmp.name}):
             self.assertEqual(lh.default_dir(), Path(self.tmp.name) / "LearnHarness" / "data")
             self.assertIsNone(lh.data_dir(self.c))
             (Path(self.tmp.name) / "LearnHarness" / "data" / "chats").mkdir(parents=True)
             self.assertEqual(lh.data_dir(self.c), Path(self.tmp.name) / "LearnHarness" / "data")
 
     def test_no_folder(self):
-        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.tmp.name}), \
+        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.tmp.name, "APPDATA": self.tmp.name}), \
                 self.assertRaisesRegex(ValueError, r"^LearnHarness data not found \(pm set lh_dir <folder>\)$"):
             lh.sync(self.c, NOW)
 
@@ -374,7 +374,7 @@ class TestPlugin(LhCase):
         manifest.write_text("{not json")
         self.assertEqual(lh.plugin_status(self.c), "missing")
         put_setting(self.c, "lh_dir", "")
-        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.tmp.name}):
+        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.tmp.name, "APPDATA": self.tmp.name}):
             self.assertEqual(lh.plugin_status(self.c), "no-app")
             with self.assertRaisesRegex(ValueError, "^LearnHarness data not found"):
                 lh.install_plugin(self.c)

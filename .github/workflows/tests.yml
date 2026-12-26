@@ -32,3 +32,49 @@ jobs:
       - run: uv run python -X utf8=0 -m unittest discover -s tests
       - run: node --test notes-site/tests/*.test.mjs
       - run: uv run python -m unittest discover -s notes-site/tests
+
+  # The one-line installers on clean machines, uv included, and again over a running pm.
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      PM_SOURCE: .
+      PM_SETUP: 'yes'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install, then update (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: |
+          sh install.sh
+          PM_SETUP=no sh install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install, then update (Windows PowerShell)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          Start-Sleep 5
+          & "$HOME\.local\bin\pm.exe" service status
+          $env:PM_SETUP = 'no'
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          "$HOME\.local\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: It works
+        shell: bash
+        run: |
+          pm add "Read chapter 1 → é" --est 1h --due +2
+          pm today
+          sleep 5
+          pm service status
+          pm doctor
+          if [ "$RUNNER_OS" = Windows ]; then
+            pm service status | grep -q "pm-watch  running"
+            pm service status | grep -q "pm-ui     running"
+            curl -fsS http://127.0.0.1:7531/ | grep -qi "<title>"
+            for id in $(uv run --no-project python -c "import sys; sys.path.insert(0, '.'); from pm import tools; print(*{t.package['winget'] for t in tools._ALL})"); do winget show --id "$id" -e --accept-source-agreements | head -3; done
+          fi
+          pm service remove
+          pm service status

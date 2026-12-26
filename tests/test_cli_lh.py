@@ -74,7 +74,7 @@ class TestLhCli(CliCase):
 
     def test_no_folder(self):
         self.pm("set", "lh_dir", "")
-        with tempfile.TemporaryDirectory() as empty, mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": empty}):
+        with tempfile.TemporaryDirectory() as empty, mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": empty, "APPDATA": empty}):
             code, out = self.pm("lh", "sync")
         self.assertEqual(code, 1)
         self.assertIn("LearnHarness data not found", out)

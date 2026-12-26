@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 const PLUGIN = new URL("../../pm/lh_plugin/dist/backend.cjs", import.meta.url);
 
@@ -25,7 +26,7 @@ const server = http.createServer((req, res) => {
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const UP = `http://127.0.0.1:${server.address().port}`;
 process.env.PM_URL = UP;
-const plugin = createRequire(import.meta.url)(PLUGIN.pathname);
+const plugin = createRequire(import.meta.url)(fileURLToPath(PLUGIN));
 const { _test: t } = plugin;
 
 test.after(() => server.close());

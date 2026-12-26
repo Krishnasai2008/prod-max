@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import tempfile
@@ -113,6 +114,7 @@ class TestExcerpt(unittest.TestCase):
         self.assertEqual(split_spec("a.md"), (Path("a.md").resolve(), None))
         self.assertEqual(split_spec("a.md#"), (Path("a.md").resolve(), None))
 
+    @unittest.skipIf(os.name == "nt", "Windows takes any name for a home folder")
     def test_split_spec_turns_an_unexpandable_home_into_a_value_error(self):
         with self.assertRaises(ValueError):
             split_spec("~nosuchuser_x/n.md#BFS")
@@ -199,7 +201,7 @@ class TestOutline(unittest.TestCase):
         args, kwargs = calls[0]
         self.assertEqual(args, ["pdfinfo", str(pdf)])
         self.assertEqual(kwargs, {"capture_output": True, "encoding": "utf-8",
-                                  "errors": "replace", "timeout": 10})
+                                  "errors": "replace", "timeout": 10, **QUIET})
 
     def test_pdf_is_capped_at_500_pages(self):
         pdf = self.p / "a.pdf"

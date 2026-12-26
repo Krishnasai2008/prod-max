@@ -32,7 +32,7 @@ class TestLlm(unittest.TestCase):
         self.assertTrue(available(self.conn))
 
     def test_available_is_false_for_a_bad_stored_value(self):
-        for value in ("my-llm 'unclosed", "   ", "''"):
+        for value in ('my-llm "unclosed', "   ", '""'):
             with self.subTest(value=value):
                 set_setting(self.conn, "llm_cmd", value)
                 self.assertFalse(available(self.conn))
@@ -51,11 +51,11 @@ class TestLlm(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_argv_is_split_and_the_prompt_goes_on_stdin(self):
-        put_setting(self.conn, "llm_cmd", "echo hi; rm -rf ~")
+        put_setting(self.conn, "llm_cmd", "my-llm hi; rm -rf ~")
         run, calls = self.fake(stdout="answer")
         self.assertEqual(ask(self.conn, "the prompt", run=run), "answer")
         argv, kwargs = calls[0]
-        self.assertEqual(argv, ["echo", "hi;", "rm", "-rf", "~"])
+        self.assertEqual(argv, ["my-llm", "hi;", "rm", "-rf", "~"])
         self.assertEqual(kwargs["input"], "the prompt")
         self.assertNotIn("shell", kwargs)
         self.assertTrue(kwargs["capture_output"])
@@ -64,7 +64,7 @@ class TestLlm(unittest.TestCase):
         self.assertEqual(kwargs["timeout"], 120)
 
     def test_an_unparseable_stored_value_is_a_bad_command_line(self):
-        set_setting(self.conn, "llm_cmd", "my-llm 'unclosed")
+        set_setting(self.conn, "llm_cmd", 'my-llm "unclosed')
         run, calls = self.fake(stdout="x")
         with self.assertRaisesRegex(ValueError, "^llm_cmd must be a command line, like:"
                                       " my-llm --model small$"):
@@ -114,9 +114,9 @@ class TestLlm(unittest.TestCase):
             ask(self.conn, "p", run=run)
 
     def test_missing_command(self):
-        put_setting(self.conn, "llm_cmd", "echo hi")
+        put_setting(self.conn, "llm_cmd", "my-llm hi")
         run, _ = self.fake(error=FileNotFoundError(2, "No such file or directory"))
-        with self.assertRaisesRegex(ValueError, "^llm_cmd not found: echo$"):
+        with self.assertRaisesRegex(ValueError, "^llm_cmd not found: my-llm$"):
             ask(self.conn, "p", run=run)
 
     def test_permission_denied_looks_missing(self):
@@ -163,6 +163,7 @@ class TestLlm(unittest.TestCase):
         self.assertEqual(ask(self.conn, "hello"), "hello")
 
     @unittest.skipUnless(shutil.which("sh") and shutil.which("sleep"), "needs sh and sleep")
+    @unittest.skipIf(os.name == "nt", "no sh; test_system checks this with Python")
     def test_a_timeout_also_stops_a_wrapper_scripts_child(self):
         put_setting(self.conn, "llm_cmd", "sh -c 'sleep 30; true'")  # sh waits on a child that holds the output open
         start = time.monotonic()

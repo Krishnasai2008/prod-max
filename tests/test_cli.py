@@ -13,7 +13,8 @@ class TestCli(CliCase):
     def test_empty_db_reads(self):
         for cmd, msg in [("ls", "no open tasks"), ("risk", "nothing with a due date"),
                          ("bias", "no finished tasks yet (assuming x1.50)"), ("today", "nothing to do")]:
-            self.assertEqual(self.pm(cmd), (0, msg + "\n"))
+            code, out = self.pm(cmd)
+            self.assertEqual((code, out.splitlines()[0]), (0, msg))
 
     def test_full_loop(self):
         self.assertEqual(self.pm("add", "OS lab 3", "--est", "4h", "--due", "+3", "--kind", "lab",
@@ -169,8 +170,8 @@ class TestCli(CliCase):
                          (0, "notes_url = https://x.dev\n"))
         self.assertEqual(self.pm("set", "watch", "Downloads"),
                          (1, "error: watch folders must be full paths like ~/Downloads\n"))
-        self.assertEqual(self.pm("set", "watch", "/tmp:~/"),  # both exist on any machine: no note
-                         (0, "watch = /tmp:~/\n"))
+        self.assertEqual(self.pm("set", "watch", "~/:~/"),  # both exist on any machine: no note
+                         (0, "watch = ~/:~/\n"))
         self.assertEqual(self.pm("set", "watch_ignore", "Downloads"),
                          (1, "error: watch_ignore folders must be full paths like ~/Downloads\n"))
         self.assertEqual(self.pm("set", "watch_ignore", ""), (0, "watch_ignore = \n"))

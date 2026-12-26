@@ -1,6 +1,5 @@
 import json
 import os
-import unittest
 from pathlib import Path
 from unittest import mock
 from urllib.error import HTTPError, URLError
@@ -47,8 +46,7 @@ class TestCliStats(CliCase):
         self.netrc("machine other.dev login u password p\n")
         with mock.patch("pm.stats.urlopen") as urlopen:
             code, out = self.pm("stats", "--push")
-        self.assertEqual((code, out), (1, "error: add 'machine x.dev login USER password PASS'"
-                                          " to ~/.netrc (chmod 600)\n"))
+        self.assertEqual((code, out), (1, "error: no saved login for x.dev: run pm login https://x.dev\n"))
         urlopen.assert_not_called()
 
     def test_push_needs_netrc_file(self):
@@ -56,8 +54,7 @@ class TestCliStats(CliCase):
         os.environ["PM_NETRC"] = str(Path(self.d.name) / "missing")
         with mock.patch("pm.stats.urlopen") as urlopen:
             code, out = self.pm("stats", "--push")
-        self.assertEqual((code, out), (1, "error: add 'machine x.dev login USER password PASS'"
-                                          " to ~/.netrc (chmod 600)\n"))
+        self.assertEqual((code, out), (1, "error: no saved login for x.dev: run pm login https://x.dev\n"))
         urlopen.assert_not_called()
 
     def test_push_puts_summary(self):
@@ -82,7 +79,7 @@ class TestCliStats(CliCase):
         error = HTTPError("https://x.dev/api/pm", 401, "Unauthorized", None, None)
         with mock.patch("pm.stats.urlopen", side_effect=error):
             code, out = self.pm("stats", "--push")
-        self.assertEqual((code, out), (1, "error: push failed: HTTP 401 (check ~/.netrc)\n"))
+        self.assertEqual((code, out), (1, "error: push failed: HTTP 401 (check ~/.netrc, or run pm login https://x.dev)\n"))
         error.close()
 
     def test_push_reports_network_error(self):

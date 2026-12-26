@@ -1,7 +1,7 @@
 import os
-import unittest
 from pathlib import Path
 
+from pm import system
 from tests.helpers import CliCase
 
 NOTES = """# Paging
@@ -174,9 +174,9 @@ class TestStudyEvidenceCli(CliCase):
 
     def test_topic_file(self):
         code, out = self.pm("topic", "file", "paging", str(self.five))
-        self.assertEqual((code, out), (0, f"tracking {self.five} for paging (5 sections)\n"))
+        self.assertEqual((code, out), (0, f"tracking {system.short(self.five)} for paging (5 sections)\n"))
         self.assertEqual(self.pm("topic", "file", "paging", str(self.five), "--rm"),
-                         (0, f"stopped tracking {self.five} for paging\n"))
+                         (0, f"stopped tracking {system.short(self.five)} for paging\n"))
         self.assertEqual(self.pm("topic", "file", "paging", str(self.five), "--rm")[0], 1)
         code, out = self.pm("topic", "file", "paging", str(Path(self.d.name) / "no.md"))
         self.assertEqual(code, 1)

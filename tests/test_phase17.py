@@ -45,6 +45,7 @@ class TestScan(Mem):
         self.assertEqual(scan(self.c, NOW, extract=extract).added, 2)
         self.assertEqual(held, [False, False])
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "Windows has no named pipes in folders")
     def test_a_pipe_is_not_read(self):
         set_setting(self.c, "watch", str(self.dir))
         os.mkfifo(self.dir / "pipe.txt")
@@ -238,7 +239,8 @@ class TestUndo(CliCase):
 
 class TestEveryday(CliCase):
     def test_no_command_is_today(self):
-        self.assertEqual(self.pm(), (0, "nothing to do\n"))
+        self.assertEqual(self.pm(), (0, self.pm("today")[1]))
+        self.assertTrue(self.pm()[1].startswith("nothing to do\n"))
 
     def test_a_task_needs_a_title_and_a_unit(self):
         self.assertEqual(self.pm("add", " ", "--est", "1h"), (1, "error: title can't be empty\n"))
@@ -268,11 +270,11 @@ class TestEveryday(CliCase):
         dest = Path(self.d.name) / "copy.db"
         self.assertEqual(self.pm("backup", str(dest)), (0, f"saved {dest}\n"))
         copy = connect(dest)
-        self.addCleanup(copy.close)
         self.assertEqual([t.title for t in open_tasks(copy, NOW)], ["lab"])
+        copy.close()
         self.assertEqual(self.pm("backup", str(dest)), (1, f"error: {dest} already exists\n"))
         code, out = self.pm("backup")
-        self.assertEqual((code, out), (0, f"saved {self.d.name}/backups/pm-20261109-100000.db\n"))
+        self.assertEqual((code, out), (0, f"saved {Path(self.d.name) / 'backups/pm-20261109-100000.db'}\n"))
 
     def test_an_upgrade_keeps_the_old_database_once(self):
         path = Path(self.d.name) / "old.db"

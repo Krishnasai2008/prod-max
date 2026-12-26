@@ -1,7 +1,6 @@
 import json
 import os
 import plistlib
-import unittest
 from pathlib import Path
 from unittest import mock
 from urllib.parse import urlsplit

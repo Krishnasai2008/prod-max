@@ -10,6 +10,7 @@ import sys
 import time
 import webbrowser
 from datetime import date, datetime, timedelta
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import urlopen
@@ -17,7 +18,8 @@ from urllib.request import urlopen
 from pm.bugs import episodes as bug_episodes
 from pm.bugs import get_episode, record_run, set_tags, summary
 from pm.calibrate import PRIOR, median_ratio, posteriors
-from pm import agent, bank, drafts, generators, lh, mock, practice, spot, suggest, templates, service, system, variants, versus
+from pm import login as sites
+from pm import agent, bank, drafts, generators, lh, mock, practice, spot, suggest, templates, service, system, tools, variants, versus
 from pm.grade import number as read_number
 from pm.db import SEEN, DEFAULTS, backup, connect, default_path, get_setting, put_setting, set_setting, settings
 from pm.energy import by_hour, suggest as suggest_peak
@@ -28,6 +30,7 @@ from pm.llm import command as llm_command
 from pm.inbox import BUSY, UNPUSHED, apply as apply_inbox
 from pm.links import add_link, drop_link, get_link, links, open_links, short
 from pm.llm import ask as llm_ask
+from pm.setup import Setup, Stopped, interactive
 from pm.risk import day as risk_day, forecast
 from pm.snap import diff, snapshot
 from pm.stats import fetch_inbox, push, summary_now
@@ -194,11 +197,6 @@ def _take(conn, mock_id: int, now) -> int:
     return 0
 
 
-def _tilde(path: Path) -> str:
-    home = str(Path.home())
-    return "~" + str(path)[len(home):] if str(path).startswith(home + "/") else str(path)
-
-
 def _where(topic) -> str:
     return f"{topic.course or '-'}/{topic.name}"
 
@@ -336,8 +334,16 @@ def _netrc_path() -> Path | None:
     return Path(os.environ["PM_NETRC"]) if os.environ.get("PM_NETRC") else None
 
 
+def _version() -> str:
+    try:
+        return version("prod-max")
+    except PackageNotFoundError:
+        return "(not installed)"
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="pm", description="Planner that learns how long things really take.")
+    p.add_argument("--version", action="version", version=f"pm {_version()}")
     sub = p.add_subparsers(dest="cmd")  # no command: today
     a = sub.add_parser("add", help="add a task")
     a.add_argument("title")
@@ -452,8 +458,12 @@ def _parser() -> argparse.ArgumentParser:
     wg = w.add_mutually_exclusive_group()
     wg.add_argument("--once", action="store_true", help="run one tick now")
     wg.add_argument("--install", action="store_true", help="start it now and at every login")
+    st = sub.add_parser("setup", help="a few questions that get pm working (safe to run again)")
+    st.add_argument("--yes", action="store_true", help="ask nothing: keep the answers you have, or the defaults")
+    lo = sub.add_parser("login", help="save and check the login of your notes site or a scoreboard")
+    lo.add_argument("url", nargs="?", help="its address (default: notes_url)")
     sv = sub.add_parser("service", help="the daemon and the app in the background, started at login")
-    sv.add_argument("action", choices=("status", "install", "start", "stop", "remove"))
+    sv.add_argument("action", choices=("status", "install", "start", "stop", "restart", "remove"))
     sv.add_argument("which", nargs="?", choices=("watch", "ui"), help="one of them (default: both)")
     u = sub.add_parser("ui", help="open the local planner page")
     u.add_argument("--port", type=_port, default=PORT, help="port to listen on (default 8321)")
@@ -653,7 +663,7 @@ def _run(args, conn, now) -> int:
             print(f"reopened #{t.id} {t.title}")
         case "backup":
             dest = (_full(args.file) if args.file
-                    else default_path().parent / "backups" / f"pm-{now:%Y%m%d-%H%M%S}.db")
+                    else Path(default_path()).parent / "backups" / f"pm-{now:%Y%m%d-%H%M%S}.db")
             backup(conn, dest)
             print(f"saved {dest}")
         case "doctor":
@@ -704,6 +714,8 @@ def _run(args, conn, now) -> int:
             plan = plan_day(tasks, {r.task_id: r for r in risks}, post, left.left)
             if not tasks:
                 print("nothing to do")
+                if not finished_ratios(conn) and not topics(conn):
+                    print('new here? pm setup asks a few questions, pm add "Read chapter 1" --est 1h --due +2 adds a task')
             elif not plan:
                 first = min(tasks, key=lambda t: (t.due or date.max, t.id))
                 print(f"no focus time left today ({d(left.worked)} worked of {d(left.cap)})")
@@ -1089,7 +1101,7 @@ def _run(args, conn, now) -> int:
                         print(f"{s.chat_id}  {s.kind}  {where}  {s.minutes}m  {when}  {s.error or s.title}")
                 case "install":
                     folder, replaced = lh.install_plugin(conn)
-                    print(f"{'updated' if replaced else 'installed'} the pm plugin in {_tilde(folder)}")
+                    print(f"{'updated' if replaced else 'installed'} the pm plugin in {system.short(folder)}")
                     print("enable it in LearnHarness: Settings → Community plugins → pm planner bridge,"
                           " then restart LearnHarness")
                     print("it needs pm ui running: pm ui --install")
@@ -1120,7 +1132,7 @@ def _run(args, conn, now) -> int:
                     templates.sync(conn)
                     text = drafts.template(conn, args.question, lambda prompt: llm_ask(conn, prompt))
                     path = drafts.save_template(conn, text)
-                    print(f"drafted t:{path.stem} in {_tilde(path)}")
+                    print(f"drafted t:{path.stem} in {system.short(path)}")
                     print(f"read it, then: pm template approve {path.stem}")
                 case "approve":
                     path = drafts.approve_template(conn, args.name)
@@ -1372,21 +1384,27 @@ def _run(args, conn, now) -> int:
                     print(f"pm ui is already running: {url}")
                     return 0
                 raise ValueError(f"port {args.port} is in use; try pm ui --port {args.port + 1}")
+        case "setup":
+            if not args.yes and not interactive():
+                raise ValueError("pm setup asks questions, so run it in a terminal, or use pm setup --yes")
+            Setup(conn, yes=args.yes, netrc_path=_netrc_path()).run()
+        case "login":
+            url = args.url or get_setting(conn, "notes_url", "")
+            if not url:
+                raise ValueError("give the site's address: pm login https://your-site.pages.dev")
+            sites.host_of(url)
+            hub = get_setting(conn, "versus_url", "").rstrip("/") == url.rstrip("/") != get_setting(conn, "notes_url", "").rstrip("/")
+            try:
+                Setup(conn, netrc_path=_netrc_path()).login(url, scoreboard=hub)
+            except Stopped:
+                print()
+                return 1
         case "service":
             for name in [f"pm-{args.which}"] if args.which else list(service.UNITS):
                 _service(conn, now, args.action, name)
         case "llm":
             print(llm_ask(conn, " ".join(args.words)))
     return 0
-
-
-PROGRAMS = (("pdftotext", "text from PDFs, for search and excerpts"), ("pdfinfo", "page counts of PDFs"),
-            ("pdftoppm", "PDF pages as pictures in the app, and OCR"), ("tesseract", "OCR for scanned PDFs"),
-            ("git", "what changed between a failing and a passing pm run"),
-            *((("osascript", "desktop nudges"), ("open", "opening files and links")) if sys.platform == "darwin"
-              else (("powershell", "desktop nudges"),) if sys.platform == "win32"
-              else (("notify-send", "desktop nudges"), ("xdg-open", "opening files and links"))),
-            ("node", "only for LearnHarness's pm-bridge plugin and pm's own tests"))
 
 
 def _daemon_state(conn, now: datetime) -> tuple[str, str]:
@@ -1416,8 +1434,8 @@ def _service(conn, now: datetime, action: str, name: str) -> None:
         service.uninstall(name)
         print(f"removed {name}")
     else:
-        done_it = service.start(name) if action == "start" else service.stop(name)
-        verb = "started" if action == "start" else "stopped"
+        done_it = service.stop(name) if action == "stop" else service.start(name)  # start also restarts
+        verb = {"start": "started", "restart": "restarted", "stop": "stopped"}[action]
         if not done_it:
             raise ValueError(f"couldn't {action} {name}")
         print(f"{verb} {name}")
@@ -1429,11 +1447,11 @@ def _doctor(conn, now: datetime) -> None:
     print(f"database    {path}  ({size})")
     state, seen = _daemon_state(conn, now)
     if state == "never":
-        print("daemon      never ran: pm watch (or pm watch --install to start it at login)")
+        print("daemon      never ran: pm service install watch")
     elif state == "running":
         print("daemon      running")
     else:
-        print(f"daemon      not running, last seen {seen}: pm watch")
+        print(f"daemon      not running, last seen {seen}: pm service install watch")
     for root in watch_roots(conn):
         print(f"watching    {root}" + ("" if root.is_dir() else "  (not a folder)"))
     try:
@@ -1449,8 +1467,11 @@ def _doctor(conn, now: datetime) -> None:
     print(f"model jobs  {'off' if budget == '0' else budget + ' calls a day'}")
     print(f"notes site  {get_setting(conn, 'notes_url', '') or 'not set (optional): pm set notes_url URL'}")
     print(f"learnharness  {lh.data_dir(conn) or 'not found (optional): pm set lh_dir FOLDER'}")
-    for name, use in PROGRAMS:
-        print(f"{'ok     ' if system.which(name) else 'missing'}     {name}: {use}")
+    for tool in tools.tools():
+        there = system.which(tool.name) is not None
+        print(f"{'ok     ' if there else 'missing'}     {tool.name}: {tool.use}")
+        if not there and (command := tools.install_command(tool)):
+            print(f"            install it: {command}")
 
 
 def main(argv: list[str] | None = None) -> int:

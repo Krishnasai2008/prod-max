@@ -10,6 +10,7 @@ from unittest import mock
 
 from pm.cli import main
 from pm.db import connect
+from pm import system
 from tests.helpers import CliCase, git, make_repo
 
 CHECK = [sys.executable, "check.py"]
@@ -102,13 +103,13 @@ class TestBugsCli(CliCase):
         self.assertIn("episodes 1: 1 fixed, 0 open, 0 abandoned  lost 25m", out)
         self.assertIn("tags: off-by-one 1", out)
         self.assertIn("recent:", out)
-        self.assertIn(f"  #1  fixed  {shlex.join(CHECK)}  1 fail  lost 25m  [off-by-one]  {self.repo}", out)
+        self.assertIn(f"  #1  fixed  {shlex.join(CHECK)}  1 fail  lost 25m  [off-by-one]  {system.short(self.repo)}", out)
 
     def test_bug_shows_details(self):
         self.fail_then_fix()
         code, out = self.pm("bug", "1")
         self.assertEqual(code, 0)
-        self.assertIn(f"#1 fixed  {shlex.join(CHECK)}  {self.repo}", out)
+        self.assertIn(f"#1 fixed  {shlex.join(CHECK)}  {system.short(self.repo)}", out)
         self.assertIn("opened 2026-11-09 10:00  closed 2026-11-09 10:25  1 fail  lost 25m", out)
         self.assertIn("tags: off-by-one", out)
         self.assertIn("+for (i = 0; i < n; i++)", out)

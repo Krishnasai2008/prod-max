@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from pm import bank, evidence, generators, grade, practice, tutor
+from pm import bank, evidence, grade, practice, tutor
 from pm.db import connect, set_setting
 from pm.files import scan
 from pm.study import add_item, add_topic, coverage, track_file

@@ -1,6 +1,5 @@
 import os
 from datetime import datetime, timedelta
-from unittest import mock
 
 from pm.db import connect
 from tests.helpers import CliCase

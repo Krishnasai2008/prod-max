@@ -10,7 +10,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from pm.system import QUIET, which
+from pm.system import QUIET, own_group, stop_group, which
 
 MAX_TEXT = 200_000
 MAX_BYTES = 50 * 2**20
@@ -34,7 +34,7 @@ def _run(argv: list[str], timeout: int) -> str:
     if exe is None:
         return ""
     try:
-        proc = subprocess.Popen([exe, *argv[1:]], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **QUIET)
+        proc = subprocess.Popen([exe, *argv[1:]], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **own_group())
     except (OSError, subprocess.SubprocessError):
         return ""
     parts: list[str] = []
@@ -66,7 +66,7 @@ def _run(argv: list[str], timeout: int) -> str:
     finally:
         try:
             if proc.poll() is None:
-                proc.kill()
+                stop_group(proc)  # the program can be a small launcher around the real one
             proc.wait(timeout=10)
         except (OSError, subprocess.SubprocessError):
             pass

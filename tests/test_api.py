@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from unittest import mock
 from urllib.parse import parse_qs, quote, urlsplit
 
-from pm import api, lh, stats
+from pm import api, lh, stats, system
 from pm.bugs import record_run, set_tags
 from pm.db import DEFAULTS, connect, get_setting, set_setting
 from pm.excerpt import Section
@@ -454,7 +454,7 @@ class TestBugsApi(ApiCase):
                 self.record(cwd=str(home / "code"))
                 code, data = self.call("GET", "/api/bugs")
         self.assertEqual(code, 200)
-        self.assertEqual(data["episodes"][0]["cwd"], "~/code")
+        self.assertEqual(data["episodes"][0]["cwd"], f"~{os.sep}code")
 
     def test_cwd_outside_home_is_kept_as_stored(self):
         with TemporaryDirectory() as d:
@@ -571,7 +571,8 @@ class TestSettings(ApiCase):
             c.commit()
             with mock.patch("pathlib.Path.home", return_value=Path(d)):
                 code, data = api.handle(c, "GET", "/api/settings", {}, {}, NOW)
-            self.assertEqual((code, data["db"], data["files"]), (200, "~/pm.db", 1))
+            c.close()
+            self.assertEqual((code, data["db"], data["files"]), (200, f"~{os.sep}pm.db", 1))
 
     def test_post_settings_saves_and_the_state_sees_it(self):
         self.assertEqual(self.call("POST", "/api/settings",
@@ -613,7 +614,7 @@ class TestSettings(ApiCase):
 
     def test_settings_accepts_valid_values(self):
         for key, value in (("notes_url", ""), ("notes_url", "https://x.dev"),
-                           ("watch", "/tmp:~/Downloads"), ("watch_ignore", "")):
+                           ("watch", "~/:~/Downloads"), ("watch_ignore", "")):
             with self.subTest(key=key, value=value):
                 self.assertEqual(self.call("POST", "/api/settings",
                                            {"key": key, "value": value}), (200, {}))
@@ -704,7 +705,7 @@ class TestFilesApi(ApiCase):
         with mock.patch("pathlib.Path.home", return_value=self.root):
             code, data = self.call("GET", "/api/files")
         self.assertEqual(code, 200)
-        self.assertEqual(data["hits"][0]["short"], "~/a.txt")
+        self.assertEqual(data["hits"][0]["short"], f"~{os.sep}a.txt")
 
     def test_open_and_reveal_post_the_file_id(self):
         self.index("a.txt", "alpha")
@@ -963,14 +964,14 @@ class TestStudyApi(StudyCase):
 
     def test_paths_expand_the_home_folder(self):
         topic_id = self.topic()
-        with mock.patch.dict(os.environ, {"HOME": str(self.dir)}):
+        with mock.patch.dict(os.environ, {"HOME": str(self.dir), "USERPROFILE": str(self.dir)}):
             body = self.outline("~/notes.md")
             self.assertEqual(body["path"], str(self.notes.resolve()))
             self.add_study_items(topic_id, "~/notes.md", ["TLB"])
             item_id = self.next_body()["item"]["id"]
             code, data = self.call("GET", f"/api/items/{item_id}/excerpt")
         self.assertEqual(code, 200)
-        self.assertEqual(data["path"], "~/notes.md")
+        self.assertEqual(data["path"], f"~{os.sep}notes.md")
 
     def test_next_item_carries_the_question_but_not_the_answer(self):
         topic_id = self.topic()
@@ -1036,7 +1037,7 @@ class TestStudyApi(StudyCase):
         code, data = self.call("GET", f"/api/items/{body['item']['id']}/excerpt")
         self.assertEqual(code, 200)
         self.assertEqual(data["kind"], "markdown")
-        self.assertEqual(data["path"], str(self.qa.resolve()))
+        self.assertEqual(data["path"], system.short(self.qa.resolve()))
         self.assertEqual(data["locator"], "Q1")
         self.assertEqual(data["question"], "What is a TLB?")
         self.assertTrue(data["text"].startswith("**Answer.**"))

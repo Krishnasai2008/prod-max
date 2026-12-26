@@ -252,6 +252,18 @@ def build(conn, now: datetime, tasks: list[Task], risks: list[TaskRisk], crunch:
     }
 
 
+def _said(e: HTTPError) -> str:
+    """The site's own short reason, like "Storage is not linked yet."; nothing for a page of HTML."""
+    try:
+        if not str(e.headers.get("Content-Type", "")).startswith("text/plain"):
+            return ""
+        text = e.read(300).decode("utf-8", "replace").strip()
+    except (OSError, HTTPException, AttributeError, ValueError):
+        return ""
+    line = "".join(ch for ch in text.partition("\n")[0] if ch.isprintable())[:200]
+    return f" ({line})" if line else ""
+
+
 def request(url: str, path: str, netrc_path: Path | None, *, method: str = "GET",
             body: bytes | None = None, what: str = "push") -> bytes:
     if not url:
@@ -265,7 +277,7 @@ def request(url: str, path: str, netrc_path: Path | None, *, method: str = "GET"
     except (OSError, netrc.NetrcParseError):
         auth = None
     if not auth or not auth[0] or not auth[2]:
-        raise ValueError(f"add 'machine {host} login USER password PASS' to ~/.netrc (chmod 600)")
+        raise ValueError(f"no saved login for {host}: run pm login https://{host}")
     token = base64.b64encode(f"{auth[0]}:{auth[2]}".encode()).decode()
     req = Request(
         url.rstrip("/") + path, data=body, method=method,
@@ -279,9 +291,10 @@ def request(url: str, path: str, netrc_path: Path | None, *, method: str = "GET"
             raise ValueError(f"{what} failed: the reply is too large")
         return reply
     except HTTPError as e:
+        said = _said(e)
         e.close()  # it holds the response; Python 3.14+ warns when it's left open
         raise ValueError(f"{what} failed: HTTP {e.code}"
-                         + (" (check ~/.netrc)" if e.code == 401 else "")) from None
+                         + (f" (check ~/.netrc, or run pm login {url})" if e.code == 401 else said)) from None
     except URLError as e:
         raise ValueError(f"{what} failed: {e.reason}") from None
     except (HTTPException, OSError) as e:

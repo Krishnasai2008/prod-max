@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -95,21 +96,27 @@ class TestExtract(unittest.TestCase):
                            side_effect=subprocess.TimeoutExpired("pdftotext", 60)):
             self.assertEqual(text_of(path), "")
 
-    def test_tool_timeout_stops_reading(self):
-        script = self.write("slow", f"#!{sys.executable}\nimport time\ntime.sleep(5)\n")
+    def program(self, name, code):
+        """A command that runs Python code: a script with a #! line, or a .cmd file on Windows."""
+        if os.name == "nt":
+            code = self.write(f"{name}.py", code)
+            return self.write(f"{name}.cmd", f'@"{sys.executable}" "{code}"\n')
+        script = self.write(name, f"#!{sys.executable}\n{code}")
         script.chmod(0o755)
+        return script
+
+    def test_tool_timeout_stops_reading(self):
+        script = self.program("slow", "import time\ntime.sleep(5)\n")
         self.assertEqual(_run([str(script)], 0.1), "")
 
     def test_tool_output_is_capped_and_stopped(self):
         path = self.write("x.pdf", "%PDF-1.4\n")
         marker = self.root / "finished"
-        script = self.write("noisy", f"""#!{sys.executable}
-import sys
+        script = self.program("noisy", f"""import sys
 sys.stdout.write("x" * 500000)
 sys.stdout.flush()
 open({str(marker)!r}, "w").close()
 """)
-        script.chmod(0o755)
         with mock.patch("pm.extract.which", return_value=str(script)):
             text = text_of(path)
         self.assertEqual(len(text), MAX_TEXT)

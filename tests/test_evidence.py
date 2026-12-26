@@ -59,7 +59,7 @@ class TestEvidence(unittest.TestCase):
         [r] = rows(self.c)
         self.assertEqual((r.source, r.facet, r.grader, r.correct, r.confidence, r.topic_id),
                          ("review", "memory", "self", True, 0.7, 1))
-        self.assertEqual(r.label, "/nowhere/os.md#TLB")
+        self.assertEqual(r.label, f"{Path('/nowhere/os.md')}#TLB")
 
     def test_answered_spots_come_through_the_view(self):
         insert = ("INSERT INTO spots(item_id, original, mutated, line, created, answered, picked, confidence)"

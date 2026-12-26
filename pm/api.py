@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from pm import agent, bank, generators, lh, mock, practice, spot, stats, suggest, templates, tutor, versus
+from pm import agent, bank, generators, lh, mock, practice, spot, stats, suggest, system, templates, tutor, versus
 from pm.bugs import (episodes as bug_episodes, get_episode, runs as bug_runs, set_tags,
                      summary as bug_summary)
 from pm.calibrate import posteriors
@@ -89,16 +89,6 @@ def _file_kind(path: Path) -> str:
     return kind_of(path, None)
 
 
-def _tilde(path: Path) -> str:
-    home = Path.home()
-    if path == home:
-        return "~"
-    try:
-        return f"~/{path.relative_to(home)}"
-    except ValueError:
-        return str(path)
-
-
 def _cwd(value: str) -> str:
     path = Path(value)
     try:
@@ -108,7 +98,7 @@ def _cwd(value: str) -> str:
     if path == home:
         return "~"
     try:
-        return f"~/{path.relative_to(home)}"
+        return f"~{os.sep}{path.relative_to(home)}"
     except ValueError:
         return value
 
@@ -682,7 +672,7 @@ def _item_title(item) -> str:
 
 
 def _link_json(link) -> dict:
-    short = link.target if link.kind == "url" else _tilde(Path(link.target))
+    short = link.target if link.kind == "url" else system.short(Path(link.target))
     return {"id": link.id, "target": link.target, "short": short, "kind": link.kind}
 
 
@@ -779,7 +769,7 @@ def _excerpt(conn, item_id: int, now: datetime) -> dict:
     address = url_of(item.path, item.locator, notes_dir(conn))
     body = {
         "kind": kind, "text": None, "question": None, "image": None,
-        "path": _tilde(item.path), "locator": item.locator, "error": None,
+        "path": system.short(item.path), "locator": item.locator, "error": None,
         "site": f"{notes_url}{address}" if notes_url and address else None,
         "intervals": {
             str(grade): due.isoformat(timespec="seconds")
@@ -933,7 +923,7 @@ def _settings(conn) -> dict:
     file = row["file"] if row is not None else ""
     return {
         "values": settings(conn),
-        "db": _tilde(Path(file)) if file else ":memory:",
+        "db": system.short(Path(file)) if file else ":memory:",
         "files": conn.execute("SELECT COUNT(*) FROM files").fetchone()[0],
     }
 
@@ -943,7 +933,7 @@ def _file_hit(hit) -> dict:
     return {
         "id": hit.id,
         "path": hit.path,
-        "short": _tilde(path),
+        "short": system.short(path),
         "name": path.name,
         "course": hit.course,
         "snippet": hit.snippet,

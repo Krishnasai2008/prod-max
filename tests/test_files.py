@@ -37,7 +37,7 @@ class TestFiles(unittest.TestCase):
         os.utime(path, (when.timestamp(), when.timestamp()))
         return path
 
-    @unittest.skipIf(os.geteuid() == 0, "root can read anything")
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "needs file permissions, and root can read anything")
     def test_unreadable_subfolder_keeps_its_entries(self):
         self.write("sub/a.txt", "paging")
         self.assertEqual(scan(self.c, NOW, fake_extract).added, 1)

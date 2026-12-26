@@ -44,10 +44,9 @@ class CliCase(unittest.TestCase):
         self.patcher = mock.patch.dict(os.environ, {"PM_DB": f"{self.d.name}/pm.db",
                                                     "PM_NOW": "2026-11-09T10:00:00"})
         self.patcher.start()
-
-    def tearDown(self):
-        self.patcher.stop()
-        self.d.cleanup()
+        # last in, first out: what a test adds, like leaving the folder, runs before the folder goes
+        self.addCleanup(self.d.cleanup)
+        self.addCleanup(self.patcher.stop)
 
     def pm(self, *args, now=None, stdin=None):
         if now:

@@ -104,9 +104,9 @@ class TestParse(unittest.TestCase):
     def test_check_file(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "mm1.toml"
-            path.write_text(EXAMPLE)
+            path.write_text(EXAMPLE, encoding="utf-8")
             self.assertTrue(check_file(path).startswith("ok: mm1-wait reproduces its original answer"))
-            path.write_text(EXAMPLE.replace("answer = 15", "answer = 16"))
+            path.write_text(EXAMPLE.replace("answer = 15", "answer = 16"), encoding="utf-8")
             with self.assertRaises(ValueError):
                 check_file(path)
         self.assertNotIn("t:mm1-wait", ids())
@@ -123,8 +123,8 @@ class TestSync(unittest.TestCase):
             folder = folder_of(conn)
             self.assertEqual(folder, Path(d) / "templates")
             folder.mkdir()
-            (folder / "good.toml").write_text(EXAMPLE)
-            (folder / "bad.toml").write_text(EXAMPLE.replace("answer = 15", "answer = 16"))
+            (folder / "good.toml").write_text(EXAMPLE, encoding="utf-8")
+            (folder / "bad.toml").write_text(EXAMPLE.replace("answer = 15", "answer = 16"), encoding="utf-8")
             errors = sync(conn)
             self.assertEqual(len(errors), 1)
             self.assertTrue(errors[0].startswith("bad.toml: "))
