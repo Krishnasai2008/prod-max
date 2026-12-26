@@ -26,18 +26,19 @@
       <details id="more">
         <summary>More</summary>
         <div class="menu">
-          <a href="#/files" data-route="files">Files</a>
-          <a href="#/practice" data-route="practice">Practice</a>
-          <a href="#/exam" data-route="exam">Exam</a>
+          <a href="#/files" data-route="files" data-pc>Files</a>
+          <a href="#/import" data-route="import" data-pc>Import</a>
+          <a href="#/practice" data-route="practice" data-extra="practice" hidden>Practice</a>
+          <a href="#/exam" data-route="exam" data-extra="exam" hidden>Exam</a>
           <a href="#/stats" data-route="stats">Stats</a>
-          <a href="#/bugs" data-route="bugs">Bugs</a>
-          <a href="#/versus" data-route="versus">Versus</a>
-          <a href="#/settings" data-route="settings">Settings</a>
+          <a href="#/bugs" data-route="bugs" data-extra="bugs" hidden>Bugs</a>
+          <a href="#/versus" data-route="versus" data-extra="versus" hidden>Versus</a>
+          <a href="#/settings" data-route="settings" data-pc>Settings</a>
         </div>
       </details>
     </nav>
     <div class="badges">
-      <span id="crunch" class="badge" title="crunch: the chance that any deadline slips" hidden></span>
+      <span id="crunch" class="badge" title="the chance that at least one deadline slips" hidden></span>
       <span id="reviews" class="badge" hidden></span>
     </div>
     <div id="timer-chip" class="chip" hidden></div>
@@ -57,12 +58,13 @@
       <dt><kbd>4</kbd></dt><dd>study</dd>
       <dt><kbd>5</kbd></dt><dd>risk</dd>
       <dt><kbd>6</kbd></dt><dd>stats</dd>
-      <dt><kbd>7</kbd></dt><dd>bugs</dd>
+      <dt data-extra="bugs" hidden><kbd>7</kbd></dt><dd data-extra="bugs" hidden>bugs</dd>
       <dt><kbd>8</kbd></dt><dd>files</dd>
       <dt><kbd>9</kbd></dt><dd>settings</dd>
-      <dt><kbd>0</kbd></dt><dd>exam</dd>
-      <dt><kbd>p</kbd></dt><dd>practice</dd>
-      <dt><kbd>v</kbd></dt><dd>versus</dd>
+      <dt data-extra="exam" hidden><kbd>0</kbd></dt><dd data-extra="exam" hidden>exam</dd>
+      <dt data-extra="practice" hidden><kbd>p</kbd></dt><dd data-extra="practice" hidden>practice</dd>
+      <dt data-extra="versus" hidden><kbd>v</kbd></dt><dd data-extra="versus" hidden>versus</dd>
+      <dt><kbd>i</kbd></dt><dd>import</dd>
       <dt><kbd>n</kbd></dt><dd>new task</dd>
       <dt><kbd>s</kbd></dt><dd>start, or the pause note while running</dd>
       <dt><kbd>?</kbd></dt><dd>this help</dd>

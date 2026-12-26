@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { actions, html, load } from "../../pm/ui/settings.js";
+import { actions, enter, html, load } from "../../pm/ui/settings.js";
 
 const SETTINGS = {
   values: {
@@ -155,13 +155,14 @@ test("the notes folder setting has its own label and hint", () => {
   assert.ok(out.includes('<label for="setting-notes_dir">Notes folder</label>'));
   assert.ok(
     out.includes(
-      "the docs folder of your notes site, like ~/prod-max/notes-site/docs; items from it link to the site",
+      "the docs folder of your notes site, like ~/my-notes/notes-site/docs; items from it link to the site",
     ),
   );
 });
 
 test("lh_dir is drawn with its label", () => {
-  const out = withSettings({ ...SETTINGS, values: { ...SETTINGS.values, lh_dir: "" } });
+  const out = html({ extras: ["learnharness"] }, { settings: { ...SETTINGS, values: { ...SETTINGS.values, lh_dir: "" } } });
+  assert.ok(!withSettings({ ...SETTINGS, values: { ...SETTINGS.values, lh_dir: "" } }).includes("setting-lh_dir"), "only once it is turned on");
   assert.ok(out.includes('<label for="setting-lh_dir">LearnHarness data folder</label>'));
   assert.ok(out.includes("pm only reads it"));
 });
@@ -176,4 +177,57 @@ test("agent_daily_calls is drawn with its label", () => {
   const out = withSettings({ ...SETTINGS, values: { ...SETTINGS.values, agent_daily_calls: "0" } });
   assert.ok(out.includes('<label for="setting-agent_daily_calls">Model calls a day</label>'));
   assert.ok(out.includes("0 turns them off"));
+});
+
+test("weekday hours are seven boxes, saved as one setting", async () => {
+  const values = { ...SETTINGS.values, week_hours: "sat 6, sun 0" };
+  const { ctx, calls } = fakeCtx({ reply: { ...SETTINGS, values } });
+  await load(ctx);
+  const out = withSettings({ ...SETTINGS, values });
+  assert.match(out, /name="week-sat"[^>]*value="6"/);
+  assert.match(out, /name="week-sun"[^>]*value="0"/);
+  assert.match(out, /name="week-mon"[^>]*value=""/);
+  assert.ok(!out.includes('name="week_hours"'));
+  const boxes = { "week-mon": "", "week-tue": "", "week-wed": "2.5", "week-thu": "", "week-fri": "", "week-sat": "6", "week-sun": "0" };
+  await actions.save({ act: "save", ...boxes }, ctx);
+  assert.deepEqual(calls.at(-1), ["POST", "/api/settings", { key: "week_hours", value: "wed 2.5, sat 6, sun 0" }]);
+  const count = calls.length;
+  await actions.save({ act: "save", ...boxes }, ctx);
+  assert.equal(calls.length, count, "unchanged: nothing is sent");
+});
+
+test("days off are listed, added and removed", async () => {
+  const out = withSettings({ ...SETTINGS, days_off: [{ from: "2026-12-24", to: "2026-12-26", hours: 0, note: "<b>home" }] });
+  assert.ok(out.includes("2026-12-24 to 2026-12-26"));
+  assert.ok(out.includes("&lt;b&gt;home"));
+  const { ctx, calls } = fakeCtx({ reply: { days: 1 } });
+  await actions.takeOff({ from: "2026-12-31", to: "", hours: "", note: "" }, ctx);
+  await actions.backOn({ from: "2026-12-31", to: "2026-12-31" }, ctx);
+  assert.deepEqual(calls, [
+    ["POST", "/api/days-off", { from: "2026-12-31", to: "", hours: 0, note: "" }],
+    ["POST", "/api/days-off/drop", { from: "2026-12-31", to: "2026-12-31" }],
+  ]);
+});
+
+test("the phone's code shows after turning it on, and goes when the screen is entered again", async () => {
+  const values = { ...SETTINGS.values, phone: "off" };
+  const { ctx } = fakeCtx({ reply: { on: true, url: "http://192.168.1.5:8321/?code=x", svg: "<svg></svg>" } });
+  assert.ok(withSettings({ ...SETTINGS, values }).includes("Turn it on"));
+  await actions.phoneOn({}, ctx);
+  const out = withSettings({ ...SETTINGS, values: { ...values, phone: "on" } });
+  assert.ok(out.includes('<div class="qr"><svg></svg></div>'));
+  assert.ok(out.includes("isn't encrypted"));
+  enter();
+  assert.ok(!withSettings({ ...SETTINGS, values: { ...values, phone: "on" } }).includes("qr"));
+});
+
+test("optional parts: what is in use can't be unchecked", async () => {
+  const values = { ...SETTINGS.values, extras: "exam" };
+  const out = html({ extras: ["exam", "bugs"] }, { settings: { ...SETTINGS, values } });
+  assert.match(out, /name="extra-exam" checked>/);
+  assert.match(out, /name="extra-bugs" checked disabled>/);
+  assert.match(out, /name="extra-versus">/);
+  const { ctx, calls } = fakeCtx();
+  await actions.saveExtras({ "extra-practice": "on", "extra-exam": "on" }, ctx);
+  assert.deepEqual(calls.at(-1), ["POST", "/api/settings", { key: "extras", value: "exam, practice" }]);
 });

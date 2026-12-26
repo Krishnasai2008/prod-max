@@ -39,6 +39,15 @@ function energyFields(current) {
   );
 }
 
+const REPEATS = { "": "no", daily: "every day", weekdays: "every weekday", weekly: "every week", fortnightly: "every two weeks", monthly: "every month" };
+
+function repeatField(id, current) {
+  const options = Object.entries(REPEATS)
+    .map(([value, label]) => `<option value="${value}"${value === (current ?? "") ? " selected" : ""}>${label}</option>`)
+    .join("");
+  return `<div class="field"><label for="${id}">repeats (from its due date)</label><select id="${id}" name="repeat">${options}</select></div>`;
+}
+
 function addForm() {
   return `
     <form data-act="add" data-draft class="card">
@@ -56,7 +65,7 @@ function addForm() {
         <input id="add-due" name="due" type="date">
       </div>
       <details data-keep="add-more">
-      <summary>course, kind, first step…</summary>
+      <summary>course, repeat, first step…</summary>
       <div class="field">
         <label for="add-course">course</label>
         <input id="add-course" name="course" list="courses" autocomplete="off">
@@ -65,6 +74,7 @@ function addForm() {
         <label for="add-kind">kind</label>
         <input id="add-kind" name="kind" list="kinds" autocomplete="off">
       </div>
+      ${repeatField("add-repeat")}
       ${energyFields("deep")}
       <div class="field">
         <label for="add-first">first step</label>
@@ -82,7 +92,7 @@ function taskRow(task, todayIso) {
   const start = running
     ? `<button type="button" class="btn btn-small" data-act="start" data-id="${id}" disabled>running</button>`
     : `<button type="button" class="btn btn-small" data-act="start" data-id="${id}" aria-label="Start ${title}">Start</button>`;
-  const tags = [task.course, task.kind === "task" ? "" : task.kind].filter(Boolean).map((tag) => ` <span class="tag">${esc(tag)}</span>`).join("");
+  const tags = [task.course, task.kind === "task" ? "" : task.kind, task.repeat ? `↻ ${REPEATS[task.repeat]}` : ""].filter(Boolean).map((tag) => ` <span class="tag">${esc(tag)}</span>`).join("");
   const links = (task.links ?? []).map((link) => linkChip(task, link)).join("");
   const rel = task.due ? relDay(task.due, todayIso) : "";
   const due = task.due
@@ -176,6 +186,7 @@ function editRow(task, time) {
                 <label for="edit-kind-${id}">kind</label>
                 <input id="edit-kind-${id}" name="kind" list="kinds" value="${esc(task.kind)}" autocomplete="off">
               </div>
+              ${repeatField(`edit-repeat-${id}`, task.repeat)}
               </div>
               ${energyFields(task.energy)}
               <div class="field">
@@ -320,14 +331,14 @@ export function sayDone(answer, id, ctx) {
   if (answer?.long) {
     ctx.toast?.(`#${id} done, but its timer ran ${fmtMin(answer.minutes)}`, { label: "Correct it", act: "fixTime", id: String(id) });
   } else {
-    ctx.toast?.(`#${id} done`, { label: "Undo", act: "reopen", id: String(id) });
+    ctx.toast?.(answer?.next ? `#${id} done; the next one is due ${answer.next}` : `#${id} done`, { label: "Undo", act: "reopen", id: String(id) });
   }
 }
 
 export const actions = {
   async add(data, ctx) {
     const body = {};
-    for (const field of ["title", "est", "due", "course", "kind", "energy", "first"]) {
+    for (const field of ["title", "est", "due", "course", "kind", "energy", "first", "repeat"]) {
       const value = data[field] ?? "";
       if (value !== "") body[field] = value;
     }
@@ -379,6 +390,7 @@ export const actions = {
       kind: task.kind ?? "",
       energy: task.energy,
       first: task.first_step ?? "",
+      repeat: task.repeat ?? "",
     };
     const body = {};
     for (const [field, old] of Object.entries(stored)) {

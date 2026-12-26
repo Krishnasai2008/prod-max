@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS tasks(
   energy TEXT NOT NULL DEFAULT 'deep' CHECK(energy IN ('deep','shallow')),
   first_step TEXT, created TEXT NOT NULL, done_at TEXT,
   dropped INTEGER NOT NULL DEFAULT 0 CHECK(dropped IN (0,1)));
+CREATE TABLE IF NOT EXISTS days_off(day TEXT PRIMARY KEY, hours REAL NOT NULL DEFAULT 0, note TEXT);
+CREATE TABLE IF NOT EXISTS calendar_seen(uid TEXT PRIMARY KEY, seen TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(
   id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES tasks(id),
   start TEXT NOT NULL, end TEXT, note TEXT, energy INTEGER CHECK(energy BETWEEN 1 AND 5),
@@ -168,7 +170,7 @@ def _view(conn: sqlite3.Connection, name: str, sql: str) -> None:
         conn.commit()
 
 
-VERSION = 16
+VERSION = 17
 SEEN = "watch_seen"  # internal: when the daemon last ticked (pm doctor reads it)
 
 
@@ -212,6 +214,8 @@ def connect(path: str | Path) -> sqlite3.Connection:
     _add_column(conn, "sessions", "energy", "INTEGER CHECK(energy BETWEEN 1 AND 5)")
     _add_column(conn, "sessions", "logged", "INTEGER NOT NULL DEFAULT 0 CHECK(logged IN (0,1))")  # 1: pm log, no real clock time
     _add_column(conn, "sessions", "checked", "INTEGER NOT NULL DEFAULT 0 CHECK(checked IN (0,1))")  # 1: the length was confirmed
+    _add_column(conn, "tasks", "repeat", "TEXT")  # tasks.REPEATS: finishing it adds the next one
+    _add_column(conn, "tasks", "next_id", "INTEGER")  # the one that finishing it added
     _view(conn, "evidence_v", EVIDENCE_VIEW)
     if old < 9:  # items from before phase 11 get their files tracked, sections still unknown
         conn.execute("INSERT OR IGNORE INTO topic_files(topic_id, path)"
@@ -225,9 +229,12 @@ def connect(path: str | Path) -> sqlite3.Connection:
     return conn
 
 
-DEFAULTS = {"hours_per_day": "4", "peak": "09-12", "notes_url": "", "notes_dir": "",
+DEFAULTS = {"hours_per_day": "4", "week_hours": "", "peak": "09-12", "notes_url": "", "notes_dir": "",
             "watch": "~/Downloads", "watch_ignore": "", "course_codes": "", "nudge_hours": "08-22",
-            "new_per_day": "10", "llm_cmd": "", "lh_dir": "", "agent_daily_calls": "0", "versus_url": ""}
+            "new_per_day": "10", "llm_cmd": "", "lh_dir": "", "agent_daily_calls": "0", "versus_url": "", "backup_dir": "", "phone": "off",
+            "extras": ""}
+EXTRAS = ("exam", "practice", "bugs", "versus", "learnharness")  # parts of the app that stay out of the way until they are used
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
 def get_setting(conn: sqlite3.Connection, key: str, default: str) -> str:
@@ -237,6 +244,33 @@ def get_setting(conn: sqlite3.Connection, key: str, default: str) -> str:
 
 def settings(conn: sqlite3.Connection) -> dict[str, str]:
     return {key: get_setting(conn, key, default) for key, default in DEFAULTS.items()}
+
+
+def extras(conn: sqlite3.Connection) -> list[str]:
+    """The optional parts to show: chosen in the settings, or in use already."""
+    chosen = get_setting(conn, "extras", "").split(", ")
+    used = {"exam": "SELECT 1 FROM questions UNION ALL SELECT 1 FROM papers", "practice": "SELECT 1 FROM topic_gens",
+            "bugs": "SELECT 1 FROM episodes", "versus": "SELECT 1 FROM settings WHERE key='versus_url' AND value<>''",
+            "learnharness": "SELECT 1 FROM lh_sessions"}
+    return [name for name in EXTRAS if name in chosen or conn.execute(f"{used[name]} LIMIT 1").fetchone()]
+
+
+def parse_week(value: str) -> dict[int, float]:
+    """'sat 6, sun 0' -> {5: 6.0, 6: 0.0}: the weekdays (Monday is 0) that differ from hours_per_day."""
+    week = {}
+    for part in filter(None, (p.strip() for p in value.split(","))):
+        name, _, hours = part.replace("=", " ").partition(" ")
+        found = [n for n, day in enumerate(WEEKDAYS) if len(name) >= 3 and day.startswith(name.lower())]
+        try:
+            amount = float(hours.strip().removesuffix("h"))
+        except ValueError:
+            amount = -1
+        if not found or not math.isfinite(amount) or not 0 <= amount <= 16:
+            raise ValueError("week_hours must be weekdays with hours, like: sat 6, sun 0")
+        week[found[0]] = amount
+    if len(week) == 7 and not any(week.values()):
+        raise ValueError("week_hours: at least one weekday needs some hours")
+    return week
 
 
 def _hours_range(value: str) -> None:
@@ -272,6 +306,15 @@ def put_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
             raise ValueError("hours_per_day must be between 0.1 and 16")
     if key in ("peak", "nudge_hours"):
         _hours_range(value)
+    if key == "week_hours":
+        value = ", ".join(f"{WEEKDAYS[n][:3]} {hours:g}" for n, hours in sorted(parse_week(value).items()))
+    if key == "phone" and value not in ("on", "off"):
+        raise ValueError("phone must be on or off")
+    if key == "extras":
+        chosen = [part for part in value.replace(",", " ").split()]
+        if bad := [part for part in chosen if part not in EXTRAS]:
+            raise ValueError(f"extras: no part called {bad[0]!r} (there are {', '.join(EXTRAS)})")
+        value = ", ".join(part for part in EXTRAS if part in chosen)
     if key == "course_codes":
         _course_codes(value)
     if key == "new_per_day":
@@ -298,15 +341,18 @@ def put_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
                 or any(ch.isspace() for ch in value)
                 or parts.query or parts.fragment):
             raise ValueError(f"{key} must be empty or https://your-site")
+    if key == "backup_dir" and value and (value != value.strip() or not system.full_path(value)
+                                          or not Path(value).expanduser().is_dir()):
+        raise ValueError("backup_dir must be a folder that exists, like ~/Dropbox/pm")
     if key == "notes_dir" and value:
         try:
             folder = Path(value).expanduser().resolve()
             is_folder = folder.is_dir()
         except (OSError, RuntimeError):
-            raise ValueError("notes_dir must be a folder, like ~/prod-max/notes-site/docs") from None
+            raise ValueError("notes_dir must be a folder, like ~/my-notes/notes-site/docs") from None
         if (value != value.strip() or not system.full_path(value)
                 or not is_folder):
-            raise ValueError("notes_dir must be a folder, like ~/prod-max/notes-site/docs")
+            raise ValueError("notes_dir must be a folder, like ~/my-notes/notes-site/docs")
     if key == "llm_cmd" and value:
         try:
             words = system.split_command(value)

@@ -162,7 +162,7 @@ class TestDay(unittest.TestCase):
         record_review(self.c, items[0], 4, 0.9, now)
         self.assertEqual(due_count(self.c, now, 5), len(queue(self.c, now, 5)))
         self.assertEqual(day(self.c, now).reviews, 8)  # reviewing doesn't hand the time back to tasks
-        self.assertEqual(day(self.c, now, cap=20).reviews, 5)
+        self.assertEqual(day(self.c, now, hours=20 / 60).reviews, 5)
 
     def test_forecast_sees_the_clock(self):
         add_task(self.c, "essay", 100, now=datetime(2026, 11, 9, 8, 0), due=TODAY)

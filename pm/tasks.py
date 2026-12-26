@@ -2,6 +2,8 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
+from pm import repeat as rhythm
+
 LONG_SESSION_MIN = 360  # a timer that ran longer was probably forgotten: ask, and don't learn from it until told
 
 
@@ -19,6 +21,7 @@ class Task:
     logged_min: int
     running: bool
     dropped: bool = False
+    repeat: str | None = None
 
 
 @dataclass
@@ -50,22 +53,23 @@ def _task(conn: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> Task:
         row["id"], row["title"], row["course"], row["kind"], row["est_min"],
         date.fromisoformat(row["due"]) if row["due"] else None, row["energy"], row["first_step"],
         datetime.fromisoformat(row["done_at"]) if row["done_at"] else None, logged, running,
-        bool(row["dropped"]),
+        bool(row["dropped"]), row["repeat"],
     )
 
 
 def add_task(conn, title: str, est_min: int, *, now: datetime, course: str | None = None,
              kind: str = "task", due: date | None = None, energy: str = "deep",
-             first_step: str | None = None) -> int:
+             first_step: str | None = None, repeat: str | None = None) -> int:
     if energy not in ("deep", "shallow"):
         raise ValueError("energy must be deep or shallow")
     title = title.strip()
     if not title:
         raise ValueError("title can't be empty")
+    repeat = rhythm.check(repeat, due)
     cur = conn.execute(
-        "INSERT INTO tasks(title, course, kind, est_min, due, energy, first_step, created)"
-        " VALUES(?,?,?,?,?,?,?,?)",
-        (title, course, kind, est_min, due.isoformat() if due else None, energy, first_step, _ts(now)),
+        "INSERT INTO tasks(title, course, kind, est_min, due, energy, first_step, repeat, created)"
+        " VALUES(?,?,?,?,?,?,?,?,?)",
+        (title, course, kind, est_min, due.isoformat() if due else None, energy, first_step, repeat, _ts(now)),
     )
     conn.commit()
     return cur.lastrowid
@@ -74,7 +78,7 @@ def add_task(conn, title: str, est_min: int, *, now: datetime, course: str | Non
 def edit_task(conn, task_id: int, now: datetime, *, title: str | None = None,
               course: str | None = None, kind: str | None = None, due: date | None = None,
               energy: str | None = None, first_step: str | None = None, est_min: int | None = None,
-              clear: tuple[str, ...] = ()) -> Task:
+              repeat: str | None = None, clear: tuple[str, ...] = ()) -> Task:
     task = get_task(conn, task_id, now)
     if task.done_at or task.dropped:
         raise ValueError(f"#{task_id} is already done")
@@ -105,9 +109,14 @@ def edit_task(conn, task_id: int, now: datetime, *, title: str | None = None,
     if first_step is not None:
         updates["first_step"] = first_step
     for name in clear:
-        if name not in ("due", "course", "first_step"):
+        if name not in ("due", "course", "first_step", "repeat"):
             raise ValueError(f"can't clear '{name}'")
         updates[name] = None
+    if repeat is not None:
+        updates["repeat"] = repeat
+    if "due" in updates or "repeat" in updates:
+        after = updates["due"] if "due" in updates else task.due
+        rhythm.check(updates["repeat"] if "repeat" in updates else task.repeat, after)
     if not updates:
         raise ValueError("nothing to change")
     conn.execute(f"UPDATE tasks SET {', '.join(f'{name}=?' for name in updates)} WHERE id=?",
@@ -247,7 +256,23 @@ def done(conn, task_id: int, now: datetime) -> Task:
     conn.execute("UPDATE sessions SET end=? WHERE task_id=? AND end IS NULL", (_ts(now), task_id))
     conn.execute("UPDATE tasks SET done_at=? WHERE id=?", (_ts(now), task_id))
     conn.commit()
+    if task.repeat and task.due:
+        _add_next(conn, task, now)
     return get_task(conn, task_id, now)
+
+
+def _add_next(conn, task: Task, now: datetime) -> None:
+    next_id = add_task(conn, task.title, task.est_min, now=now, course=task.course, kind=task.kind, energy=task.energy,
+                       due=rhythm.next_due(task.due, task.repeat, now.date()), first_step=task.first_step, repeat=task.repeat)
+    conn.execute("INSERT INTO task_links(task_id, target) SELECT ?, target FROM task_links WHERE task_id=? ORDER BY id", (next_id, task.id))
+    conn.execute("UPDATE tasks SET next_id=? WHERE id=?", (next_id, task.id))
+    conn.commit()
+
+
+def next_of(conn, task_id: int, now: datetime) -> Task | None:
+    """The task that finishing this one added, if it is still open."""
+    row = conn.execute("SELECT n.* FROM tasks t JOIN tasks n ON n.id = t.next_id WHERE t.id=? AND n.done_at IS NULL", (task_id,)).fetchone()
+    return _task(conn, row, now) if row else None
 
 
 def drop_task(conn, task_id: int, now: datetime) -> Task:
@@ -266,7 +291,11 @@ def reopen(conn, task_id: int, now: datetime) -> Task:
     task = get_task(conn, task_id, now)
     if not (task.done_at or task.dropped):
         raise ValueError(f"#{task_id} is still open")
-    conn.execute("UPDATE tasks SET done_at=NULL, dropped=0 WHERE id=?", (task_id,))
+    after = next_of(conn, task_id, now)
+    if after and not after.logged_min and not after.running and conn.execute("SELECT 1 FROM sessions WHERE task_id=?", (after.id,)).fetchone() is None:
+        conn.execute("DELETE FROM task_links WHERE task_id=?", (after.id,))  # finishing it added this one: take it back
+        conn.execute("DELETE FROM tasks WHERE id=?", (after.id,))
+    conn.execute("UPDATE tasks SET done_at=NULL, dropped=0, next_id=NULL WHERE id=?", (task_id,))
     conn.commit()
     return get_task(conn, task_id, now)
 

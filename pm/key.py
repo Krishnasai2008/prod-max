@@ -1,5 +1,6 @@
 """The app's key. 127.0.0.1 is shared by every account on a computer, so the page and its API ask for a secret that only
 the owner's account can read: a file next to the database. The browser gets it once, as a cookie, through a one-time link."""
+import hashlib
 import hmac
 import os
 import secrets
@@ -37,6 +38,12 @@ def load(db_path: str | Path) -> str:
     if len(key) < 32:
         raise ValueError(f"the app's key {path} is damaged: delete it and start pm ui again")
     return key
+
+
+def for_phones(key: str, salt: str) -> str:
+    """What a phone gets instead of the key itself: it travels over the Wi-Fi unencrypted, and opens less. A new salt, made
+    each time phone access is turned on, locks out the phones that were connected before."""
+    return hmac.new(key.encode(), f"phone {salt}".encode(), hashlib.sha256).hexdigest()
 
 
 def same(a: str | None, b: str) -> bool:

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { esc } from "../../pm/ui/lib.js";
-import { html, actions, input, load, showTime, timeList } from "../../pm/ui/tasks.js";
+import { html, actions, input, load, showTime, timeList, sayDone } from "../../pm/ui/tasks.js";
 import { STATE } from "./fixture.mjs";
 
 const FINISHED = [
@@ -306,4 +306,12 @@ test("a long list can be searched, narrowed to a course and put in another order
   actions.edit({ id: "11" });
   assert.ok(html(MANY, {}).includes('data-act="save"'), "an open panel stays whatever the search says");
   html(STATE, {}); // few tasks again: the filters go
+});
+
+test("a repeating task says so, and Done says when the next one is due", () => {
+  const state = { now: "2026-11-09T10:00:00", tasks: [{ id: 1, title: "quiz", est_min: 30, logged_min: 0, due: "2026-11-10", kind: "task", repeat: "weekly", links: [] }] };
+  assert.ok(html(state, {}).includes("↻ every week"));
+  const toasts = [];
+  sayDone({ minutes: 30, long: false, next: "2026-11-17" }, 1, { toast: (...args) => toasts.push(args) });
+  assert.deepEqual(toasts, [["#1 done; the next one is due 2026-11-17", { label: "Undo", act: "reopen", id: "1" }]]);
 });

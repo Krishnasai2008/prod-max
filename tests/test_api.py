@@ -53,7 +53,7 @@ class TestApi(ApiCase):
         body = self.state()
         self.assertEqual(set(body), {"now", "fresh", "running", "tasks", "today", "crunch",
                                      "reviews_due", "new_per_day", "courses", "kinds",
-                                     "llm", "spots", "exam", "lh", "tutor", "learning"})
+                                     "llm", "spots", "exam", "lh", "tutor", "learning", "extras"})
         self.assertEqual(body["now"], "2026-11-09T10:00:00")
         self.assertIsNone(body["running"])
         self.assertEqual(body["tasks"], [])
@@ -79,7 +79,7 @@ class TestApi(ApiCase):
         [task] = body["tasks"]
         self.assertEqual(set(task), {"id", "title", "course", "kind", "est_min", "due", "energy",
                                      "first_step", "logged_min", "running", "note", "p_late",
-                                     "start_by", "behind", "doubtful", "links"})
+                                     "start_by", "behind", "doubtful", "repeat", "links"})
         self.assertEqual(task["links"], [])
         self.assertEqual(task["est_min"], 240)
         self.assertEqual(task["due"], "2026-11-12")
@@ -232,7 +232,7 @@ class TestApi(ApiCase):
     def test_done_moves_the_task_to_finished_with_its_ratio(self):
         task_id = self.add(est="2h")
         self.call("POST", f"/api/tasks/{task_id}/log", {"duration": "30m"})
-        self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/done"), (200, {"minutes": 30, "long": False}))
+        self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/done"), (200, {"minutes": 30, "long": False, "next": None}))
         self.assertEqual(self.state()["tasks"], [])
         code, body = self.call("GET", "/api/finished")
         self.assertEqual(code, 200)
@@ -244,7 +244,7 @@ class TestApi(ApiCase):
     def test_a_forgotten_timer_can_be_corrected_and_is_not_learned_from_until_then(self):
         task_id = self.add(est="2h")
         start(self.c, task_id, NOW - timedelta(hours=11))
-        self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/done"), (200, {"minutes": 660, "long": True}))
+        self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/done"), (200, {"minutes": 660, "long": True, "next": None}))
         self.assertEqual(finished_ratios(self.c), [])
         self.assertEqual(self.state()["learning"], {"done": 0, "need": 3})
         self.assertTrue(self.call("GET", "/api/finished")[1]["tasks"][0]["doubtful"])

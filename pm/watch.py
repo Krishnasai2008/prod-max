@@ -4,7 +4,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from pm import agent, lh, llm, versus
+from pm import agent, copies, lh, llm, versus
 from pm.db import SEEN, connect, get_setting, set_setting
 from pm.files import scan
 from pm.inbox import UNPUSHED, apply as apply_inbox
@@ -94,6 +94,11 @@ def tick(conn, now: datetime, last_hourly: datetime | None,
         lines.extend(_lh_sync(conn, now))
     hourly = last_hourly is None or not timedelta(0) <= now - last_hourly < HOURLY
     if hourly:
+        try:
+            if made := copies.daily(conn, now):
+                lines.append(f"backed up to {made}")
+        except ValueError as error:
+            lines.append(str(error))
         refresh_files(conn)
         tasks, _, risks, _ = forecast(conn, now)
         messages = due(conn, now, tasks, risks)

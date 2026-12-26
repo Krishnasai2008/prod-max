@@ -1101,3 +1101,101 @@ main .settings details[open] > summary {
   margin: 4px 0 0;
   font-size: 0.85rem;
 }
+
+.drop {
+  padding: 18px 14px;
+  border: 2px dashed var(--c-border);
+  background: var(--c-bg);
+  cursor: pointer;
+}
+
+.drop:hover,
+.drop:focus-visible {
+  border-color: var(--c-accent);
+}
+
+.events {
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 0;
+  list-style: none;
+}
+
+.event {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.event select {
+  width: auto;
+}
+
+.short {
+  width: 6rem;
+}
+
+.week {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.week legend {
+  margin-bottom: 4px;
+  color: var(--c-muted);
+  font-size: 0.85rem;
+}
+
+.week input {
+  width: 4.4rem;
+}
+
+.check {
+  flex-wrap: nowrap;
+  margin-bottom: 8px;
+  color: var(--c-text);
+  font-size: inherit;
+}
+
+.qr svg {
+  display: block;
+  width: min(100%, 240px);
+}
+
+.fold {
+  margin-bottom: 10px;
+}
+
+.fold > summary {
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.fold > summary h3 {
+  display: inline;
+}
+
+details.card > summary h2 {
+  display: inline;
+}
+
+details.card[open] > summary {
+  margin-bottom: 10px;
+}
+
+.fields {
+  align-items: start;
+}
+
+.week label {
+  margin-right: 6px;
+}
+
+.events + .row,
+.card form > ul + .field {
+  margin-top: 10px;
+}

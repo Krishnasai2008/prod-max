@@ -57,13 +57,13 @@ test("no pick says no topics with an upcoming exam", () => {
 
 test("a course gets a graph only when it has a prerequisite link", () => {
   const out = withStudy(STUDY);
-  assert.ok(out.includes('<div class="graph">'));
+  assert.ok(out.includes('<div class="graph"'));
   assert.ok(out.includes('<svg role="img" aria-label="prerequisites for '));
   const flat = {
     ...STUDY,
     topics: STUDY.topics.map((topic) => ({ ...topic, prereqs: [] })),
   };
-  assert.ok(!withStudy(flat).includes('<div class="graph">'));
+  assert.ok(!withStudy(flat).includes('<div class="graph"'));
 });
 
 test("the calibration verdict matches the cli", () => {
@@ -336,8 +336,10 @@ test("calibration by source only with two sources", () => {
   assert.match(out, /overrates by 20/);
 });
 
+const WITH_LH = { ...STATE, extras: ["learnharness"] };
+
 test("the LearnHarness card lists unsorted sessions first, with a topic picker", () => {
-  const out = html(STATE, { study: STUDY, lh: LH });
+  const out = html(WITH_LH, { study: STUDY, lh: LH });
   assert.ok(out.includes("<h2>LearnHarness sessions</h2>"));
   const form = out.indexOf('<form data-act="mapSession" data-chat="chat_practice"');
   assert.ok(form > 0);
@@ -349,15 +351,15 @@ test("the LearnHarness card lists unsorted sessions first, with a topic picker",
 
 test("session titles are escaped", () => {
   const lh = { ...LH, sessions: [{ ...LH.sessions[0], title: "<script>" }] };
-  const out = html(STATE, { study: STUDY, lh });
+  const out = html(WITH_LH, { study: STUDY, lh });
   assert.ok(out.includes("&lt;script&gt;"));
   assert.ok(!out.includes("<script>"));
 });
 
 test("not found and empty", () => {
-  assert.ok(html(STATE, { study: STUDY, lh: { found: false, sessions: [], skipped: [] } })
+  assert.ok(html(WITH_LH, { study: STUDY, lh: { found: false, sessions: [], skipped: [] } })
     .includes("LearnHarness not found: set lh_dir in Settings if you use it"));
-  assert.ok(html(STATE, { study: STUDY, lh: { found: true, sessions: [], skipped: [] } }).includes("no sessions yet"));
+  assert.ok(html(WITH_LH, { study: STUDY, lh: { found: true, sessions: [], skipped: [] } }).includes("no sessions yet"));
 });
 
 test("mapSession posts the topic or null; lhSync posts and toasts", async () => {
@@ -376,7 +378,7 @@ test("mapSession posts the topic or null; lhSync posts and toasts", async () => 
 });
 
 test("the plugin hint shows only when it is missing or old", () => {
-  const draw = (plugin) => html({ ...STATE, lh: { ...STATE.lh, plugin } }, { study: STUDY, lh: LH });
+  const draw = (plugin) => html({ ...WITH_LH, lh: { ...STATE.lh, plugin } }, { study: STUDY, lh: LH });
   assert.ok(draw("missing").includes("the tutor can&#39;t see pm yet: run pm lh install"));
   assert.ok(draw("old").includes("the pm plugin in LearnHarness is out of date: run pm lh install"));
   for (const plugin of ["ok", "no-app"]) assert.ok(!draw(plugin).includes("pm lh install"));
@@ -398,4 +400,24 @@ test("suggestions get accept and reject buttons, and the budget line shows when 
   await actions.acceptSuggestion({ id: "4" }, ctx);
   await actions.rejectSuggestion({ id: "4" }, ctx);
   assert.deepEqual(calls, [["POST", "/api/suggestions/4/accept"], ["POST", "/api/suggestions/4/reject"]]);
+});
+
+test("LearnHarness stays out of the way until it is used", () => {
+  assert.ok(!html({ ...STATE, extras: [] }, { study: STUDY, lh: LH }).includes("LearnHarness sessions"));
+});
+
+test("a card can be typed for any topic", async () => {
+  const out = withStudy(STUDY);
+  assert.ok(out.includes('data-act="addCard"'));
+  assert.ok(!withStudy({ ...STUDY, topics: [] }).includes('data-act="addCard"'), "no topic, no card");
+  const { ctx, calls } = fakeCtx();
+  await actions.addCard({ topic: "3", question: "q", answer: "a" }, ctx);
+  assert.deepEqual(calls, [["POST", "/api/cards", { topic_id: 3, question: "q", answer: "a" }]]);
+});
+
+test("many topics: only the course to study next is unfolded", () => {
+  const topics = Array.from({ length: 20 }, (_, n) => ({ ...STUDY.topics[0], id: n + 1, name: `t${n}`, course: n < 10 ? "os" : "ml", prereqs: [] }));
+  const out = withStudy({ ...STUDY, topics, next: { topic_id: 12, unblocks_id: null } });
+  assert.match(out, /data-keep="course-ml" open>/);
+  assert.match(out, /data-keep="course-os">/);
 });

@@ -14,8 +14,9 @@ import * as spot from "./spot.js";
 import * as exam from "./exam.js";
 import * as practice from "./practice.js";
 import * as versus from "./versus.js";
+import * as importer from "./importer.js";
 
-const screens = { today, tasks, review, study, risk, stats, bugs, files, settings, spot, exam, practice, versus };
+const screens = { today, tasks, review, study, risk, stats, bugs, files, settings, spot, exam, practice, versus, import: importer };
 
 const ROUTE_KEYS = {
   "1": "today",
@@ -30,6 +31,7 @@ const ROUTE_KEYS = {
   "0": "exam",
   p: "practice",
   v: "versus",
+  i: "import",
 };
 
 const screenEl = document.querySelector("#screen");
@@ -76,6 +78,7 @@ function context() {
   return {
     state,
     api,
+    upload,
     refresh,
     go,
     toast,
@@ -110,6 +113,19 @@ async function api(method, path, body) {
   if (!response.ok) {
     throw new Error(json.error ?? `request failed (${response.status})`);
   }
+  return json;
+}
+
+/** Give pm its own copy of a file: a browser never says where one is. once: it is only read now, not kept. */
+async function upload(file, once = false, same = "") {
+  const query = `name=${encodeURIComponent(file.name)}${once ? "&for=import" : ""}${same ? `&same=${same}` : ""}`;
+  const response = await fetch(`/api/upload?${query}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+  const json = await response.json().catch(() => ({}));
+  if (response.status === 409 && !same) {
+    const replace = window.confirm(`pm has another ${file.name}. Is this a new version of it?\n\nOK replaces the old one. Cancel keeps both.`);
+    return upload(file, once, replace ? "replace" : "both");
+  }
+  if (!response.ok) throw new Error(json.error ?? `upload failed (${response.status})`);
   return json;
 }
 
@@ -152,6 +168,14 @@ function renderHeader() {
   crunchEl.hidden = !(state.tasks ?? []).some((task) => task.due);
   reviewsEl.textContent = `${state.reviews_due ?? 0} due`;
   reviewsEl.hidden = !state.reviews_due;
+}
+
+/** The optional parts show up once they are turned on or used; what only the computer can do stays off the phone. */
+function renderParts() {
+  const on = new Set(state?.extras ?? []);
+  for (const el of document.querySelectorAll("[data-extra], [data-pc]")) {
+    el.hidden = (el.dataset.extra !== undefined && !on.has(el.dataset.extra)) || (el.dataset.pc !== undefined && state?.phone === true);
+  }
 }
 
 function renderNav() {
@@ -259,6 +283,7 @@ function renderScreen() {
     if (folds.has(el.dataset.keep)) el.open = folds.get(el.dataset.keep);
   }
   drawn = route;
+  renderParts();
   restoreDrafts();
   updateElapsed();
   if (typeof screen.after === "function") screen.after(screenEl);
@@ -325,6 +350,7 @@ async function refresh(draw = true) {
     arrivedAt = performance.now();
     bannerEl.hidden = true;
     renderHeader();
+    renderParts();
     if (draw) maybeRender();
   } catch {
     bannerEl.textContent = "pm ui is not answering";
@@ -444,6 +470,30 @@ screenEl.addEventListener("submit", (event) => {
   }
   run(action, data, formKey(form));
 });
+
+/** A file chosen in a [data-pick] box, or dropped on it, is dealt with at once: there is nothing to submit. */
+function picked(event) {
+  const box = event.target.closest?.("input[type=file][data-pick]");
+  if (!box) return null;
+  const file = box.files?.[0];
+  return file ? { name: box.dataset.pick, data: { ...box.dataset, file } } : null;
+}
+
+screenEl.addEventListener("change", (event) => {
+  const pick = picked(event);
+  if (pick) runAction(pick.name, pick.data);
+});
+
+addstudyEl.addEventListener("change", (event) => {
+  const pick = picked(event);
+  if (pick) runDialog(addstudy.actions[pick.name], pick.data);
+});
+
+for (const name of ["dragover", "drop"]) {
+  window.addEventListener(name, (event) => {
+    if (!event.target.closest?.("input")) event.preventDefault(); // a file dropped beside the box would replace the page
+  });
+}
 
 async function runDialog(action, data) {
   if (busy) return;

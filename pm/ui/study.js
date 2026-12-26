@@ -1,5 +1,6 @@
 import { esc, pct, relDay } from "./lib.js";
 import { graphSvg } from "./graph.js";
+import { topicSelect } from "./importer.js";
 
 const CHART = 200;
 const CHART_PAD = 20;
@@ -50,9 +51,11 @@ function nextCard(study) {
   const next = study.next;
   const topic = next ? findTopic(study, next.topic_id) : null;
   if (!topic) {
+    const due = Number(study.queue?.due ?? 0);
     return (
       `<section class="card"><h2>Study next</h2>` +
-      `<p class="muted">no topics with an upcoming exam</p></section>`
+      (due ? `<p>${due} due now. <a href="#/review">Review now</a></p>` : "") +
+      `<p class="muted">${(study.topics ?? []).length ? "no topics with an upcoming exam: give a topic its exam date, and pm says which one to study first" : "no topics yet: add one below, or import a deck or your notes"}</p></section>`
     );
   }
   const goal = next.unblocks_id != null ? findTopic(study, next.unblocks_id) : null;
@@ -165,7 +168,7 @@ function sourcesTable(cal) {
     )
     .join("");
   return (
-    `<table class="calib-sources"><thead><tr><th>source</th><th>answers</th><th>Brier</th><th></th></tr></thead>` +
+    `<table class="calib-sources"><thead><tr><th>source</th><th>answers</th><th>Brier</th><th>verdict</th></tr></thead>` +
     `<tbody>${rows}</tbody></table>`
   );
 }
@@ -207,8 +210,11 @@ function editRow(topic) {
   );
 }
 
+const FOLD_FROM = 12; // more topics than this, and only the course to study next is unfolded
+
 function topicsSection(study, today) {
   const groups = courseGroups(study);
+  const many = (study.topics ?? []).length > FOLD_FROM;
   if (!groups.length) {
     return `<section class="card"><h2>Topics by course</h2><p class="muted">no topics yet</p></section>`;
   }
@@ -219,18 +225,20 @@ function topicsSection(study, today) {
         (topic.prereqs ?? []).some((id) => ids.has(id)),
       );
       const graph = linked
-        ? `<div class="graph">${graphSvg(topics, study.next?.topic_id, course)}</div>`
+        ? `<div class="graph" tabindex="0" role="group" aria-label="how the topics of ${esc(course)} build on each other">${graphSvg(topics, study.next?.topic_id, course)}</div>`
         : "";
       const rows = topics
         .map((topic) =>
           String(topic.id) === editing ? editRow(topic) : topicRow(topic, today),
         )
         .join("");
+      const open = !many || ids.has(study.next?.topic_id) || topics.some((topic) => String(topic.id) === editing);
       return (
-        `<h3>${esc(course)}</h3>` +
+        `<details class="fold" data-keep="course-${esc(course)}"${open ? " open" : ""}>` +
+        `<summary><h3>${esc(course)}</h3> <span class="muted">${topics.length} ${topics.length === 1 ? "topic" : "topics"}</span></summary>` +
         graph +
         `<table><thead><tr><th>name</th><th>exam</th><th>weight</th><th>mastery</th>` +
-        `<th>items</th><th>due</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+        `<th>items</th><th>due</th><th><span class="sr">actions</span></th></tr></thead><tbody>${rows}</tbody></table></details>`
       );
     })
     .join("");
@@ -266,10 +274,25 @@ function needsOptions(study) {
     .join("");
 }
 
-function addForm(study) {
+function cardForm(study) {
+  if (!(study.topics ?? []).length) return "";
   return (
-    `<section class="card"><h2>Add a topic</h2>` +
-    `<form data-act="addTopic">` +
+    `<section class="card"><h2>Write a card</h2>` +
+    `<form data-act="addCard" data-draft>` +
+    `<div class="field"><label for="card-topic">topic</label>${topicSelect("card-topic", study.topics)}</div>` +
+    `<div class="field"><label for="card-question">question</label><textarea id="card-question" name="question" required rows="2"></textarea></div>` +
+    `<div class="field"><label for="card-answer">answer</label><textarea id="card-answer" name="answer" required rows="3"></textarea></div>` +
+    `<div class="row"><button type="submit" class="btn btn-primary">Add card</button>` +
+    `<button type="button" class="btn" data-act="addFromFile" data-pc>Add items from a file</button></div>` +
+    `</form></section>`
+  );
+}
+
+function addForm(study) {
+  const none = !(study.topics ?? []).length;
+  return (
+    `<details class="card" data-keep="add-topic"${none ? " open" : ""}><summary><h2>Add a topic</h2></summary>` +
+    `<form data-act="addTopic" data-draft>` +
     `<datalist id="study-courses">${courseList(study)}</datalist>` +
     `<div class="field">` +
     `<label for="study-name">name</label>` +
@@ -293,10 +316,8 @@ function addForm(study) {
     `</div>` +
     `<button type="submit" class="btn btn-primary">Add topic</button>` +
     `</form>` +
-    `<div class="row dialog-actions">` +
-    `<button type="button" class="btn" data-act="addFromFile">Add items from a file</button>` +
-    `</div>` +
-    `</section>`
+    (none ? `<div class="row dialog-actions"><button type="button" class="btn" data-act="addFromFile" data-pc>Add items from a file</button></div>` : "") +
+    `</details>`
   );
 }
 
@@ -483,6 +504,7 @@ export function html(state, extra = {}) {
   const today = String(state?.now ?? "").slice(0, 10);
   return (
     nextCard(study) +
+    cardForm(study) +
     rankingSection(study, today) +
     topicsSection(study, today) +
     addForm(study) +
@@ -492,7 +514,7 @@ export function html(state, extra = {}) {
     spotSection(state) +
     suggestionsSection(study) +
     suspendedSection(study) +
-    lhSection(extra.lh, study, state?.lh?.plugin)
+    ((state?.extras ?? []).includes("learnharness") ? lhSection(extra.lh, study, state?.lh?.plugin) : "")
   );
 }
 
@@ -547,6 +569,11 @@ export const actions = {
     const errors = answer?.errors ?? [];
     if (made > 0) ctx.toast(`made ${made} ${made === 1 ? "card" : "cards"}`);
     else ctx.toast(errors[0] ?? "nothing to make cards from (review some text items first)");
+  },
+
+  async addCard(data, ctx) {
+    await ctx.api("POST", "/api/cards", { topic_id: Number(data.topic), question: data.question, answer: data.answer });
+    ctx.toast("card added");
   },
 
   async addFromFile(_data, ctx) {

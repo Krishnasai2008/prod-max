@@ -10,7 +10,7 @@ from unittest import mock
 from pm import agent, bank, grade, lh, suggest
 from pm.api import handle
 from pm.calibrate import posteriors
-from pm.db import connect, get_setting, put_setting, set_setting
+from pm.db import DEFAULTS, connect, get_setting, put_setting, set_setting
 from pm.files import scan
 from pm.risk import simulate
 from pm.study import add_item, add_items, add_topic, record_review
@@ -257,8 +257,8 @@ class TestEveryday(CliCase):
     def test_set_shows_the_settings(self):
         code, out = self.pm("set")
         self.assertEqual(code, 0)
-        self.assertEqual(out.splitlines()[:2], ["hours_per_day = 4", "peak = 09-12"])
-        self.assertEqual(len(out.splitlines()), 13)
+        self.assertEqual(out.splitlines()[:2], ["hours_per_day = 4", "week_hours = "])
+        self.assertEqual(len(out.splitlines()), len(DEFAULTS))
         self.pm("set", "peak", "10-13")
         self.assertEqual(self.pm("set", "peak"), (0, "peak = 10-13\n"))
         self.assertEqual(self.pm("set", "nope")[0], 1)

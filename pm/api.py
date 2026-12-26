@@ -11,11 +11,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from pm import agent, bank, generators, lh, login, mock, practice, spot, stats, suggest, system, templates, tutor, versus
+from pm import agent, bank, cards, copies, generators, ics, lh, login, mock, practice, spot, stats, suggest, system, templates, tutor, versus
 from pm.bugs import (episodes as bug_episodes, get_episode, runs as bug_runs, set_tags,
                      summary as bug_summary)
 from pm.calibrate import posteriors
-from pm.db import DEFAULTS, get_setting, put_setting, settings
+from pm.db import DEFAULTS, extras, get_setting, put_setting, settings
 from pm.energy import suggest as suggest_peak
 from pm.excerpt import (FULL, default_pick, excerpt, kind_of, outline, page_png,
                         split_answer)
@@ -24,14 +24,15 @@ from pm.files import (OPENABLE, courses as file_courses, find, open_file, recent
 from pm.links import add_link, drop_link, links, open_link, open_links
 from pm.llm import ask, available as llm_available
 from pm.notes import notes_dir, url_of
-from pm.risk import LEARNED, cap_min, day as risk_day, simulate
+from pm.risk import LEARNED, day as risk_day, simulate
 from pm.evidence import misses, short_label
 from pm.study import (add_items, add_topic, calibration, calibration_sources, edit_topic,
                       facets, gap, get_item, get_topic, held, locator_topics, new_cap, next_topic,
                       preview, queue, rank, ready_courses, record_review, suspend, topic_counts, topics,
                       suspended_items, track_file, untrack_file, utc)
+from pm.week import back_on, caps, off_days, take_off
 from pm.tasks import (LONG_SESSION_MIN, add_task, closed_tasks, done, doubtful_tasks, drop_session, drop_task, edit_task, finished_ratios,
-                      finished_tasks, get_task, last_note, last_session, log_time, open_tasks, rate_session, reopen, running_session,
+                      finished_tasks, get_task, last_note, last_session, log_time, next_of, open_tasks, rate_session, reopen, running_session,
                       sessions, set_session, start, stop, unrated)
 from pm.today import plan_day
 from pm.units import parse_due, parse_duration
@@ -141,6 +142,7 @@ def _add(conn, body: dict, now: datetime) -> int:
     kind = _text(body, "kind")
     energy = _text(body, "energy")
     first = _text(body, "first")
+    repeat = _text(body, "repeat")
     if est is None:
         raise ValueError("give an estimate, like 90m or 2h")
     if kind is not None and not kind.strip():
@@ -149,7 +151,7 @@ def _add(conn, body: dict, now: datetime) -> int:
                     kind=kind.strip() if kind is not None else "task",
                     due=parse_due(due, now.date()) if due else None,
                     energy=energy if energy is not None else "deep",
-                    first_step=first)
+                    first_step=first, repeat=repeat)
 
 
 def _edit(conn, task_id: int, body: dict, now: datetime) -> None:
@@ -182,6 +184,11 @@ def _edit(conn, task_id: int, body: dict, now: datetime) -> None:
         values["kind"] = kind
     if energy is not None:
         values["energy"] = energy
+    repeat = _text(body, "repeat")
+    if repeat == "":
+        clear.append("repeat")
+    elif repeat is not None:
+        values["repeat"] = repeat
     if first is not None:
         if first == "":
             clear.append("first_step")
@@ -213,7 +220,9 @@ def _stop(conn, body: dict, now: datetime) -> dict:
 def _done(conn, task_id: int, now: datetime) -> dict:
     done(conn, task_id, now)
     last = last_session(conn, task_id, now)
-    return {"minutes": last.minutes if last else 0, "long": bool(last and last.doubtful)}
+    after = next_of(conn, task_id, now)
+    return {"minutes": last.minutes if last else 0, "long": bool(last and last.doubtful),
+            "next": after.due.isoformat() if after and after.due else None}
 
 
 def _time(conn, task_id: int, now: datetime) -> dict:
@@ -250,19 +259,21 @@ def _finished(conn) -> dict:
     ]}
 
 
-def _forecast(conn, now: datetime, cap: int, skip: int = 0):
-    left = None if skip else risk_day(conn, now, cap).left  # a later start day is still whole
+def _forecast(conn, now: datetime, hours: float | None = None, skip: int = 0):
+    """hours stands in for hours_per_day; skip starts that many days later."""
+    left = None if skip else risk_day(conn, now, hours).left  # a later start day is still whole
     today = now.date() + timedelta(days=skip)
+    room = caps(conn, today, hours, left)
     tasks = open_tasks(conn, now)
     ratios = finished_ratios(conn)
     post = posteriors(ratios)
-    key = (now.date(), skip, cap, left,
+    key = (today, room.key(), tuple(room.days),
            tuple((t.id, t.kind, t.est_min, t.due, t.logged_min) for t in tasks),
            tuple(ratios))
     with _CACHE_LOCK:
         entry = _CACHE.get(key)
         if entry is None:
-            entry = simulate(tasks, post, cap, today, rng=random.Random(0), today_min=left)
+            entry = simulate(tasks, post, room, today, rng=random.Random(0))
             _CACHE[key] = entry
             if len(_CACHE) > _CACHE_MAX:
                 del _CACHE[next(iter(_CACHE))]
@@ -291,8 +302,8 @@ def _risk(conn, query: dict[str, str], now: datetime) -> dict:
             raise ValueError("skip must be between 0 and 60")
         skip = int(raw_skip)
     today = now.date() + timedelta(days=skip)
-    base_crunch = _forecast(conn, now, cap_min(conn))[3]
-    tasks, _, risks, crunch = _forecast(conn, now, round(hours * 60), skip)
+    base_crunch = _forecast(conn, now)[3]
+    tasks, _, risks, crunch = _forecast(conn, now, hours, skip)
     by_id = {t.id: t for t in tasks}
     queue_by = min((r.start_by for r in risks), default=None)
     return {
@@ -323,7 +334,7 @@ def _risk(conn, query: dict[str, str], now: datetime) -> dict:
 
 
 def _stats(conn, now: datetime) -> dict:
-    tasks, _, risks, crunch = _forecast(conn, now, cap_min(conn))
+    tasks, _, risks, crunch = _forecast(conn, now)
     summary = stats.build(conn, now, tasks, risks, crunch)
     return {**summary, "notes": stats.notes_minutes(conn), "lh": lh.minutes_by_day(conn)}
 
@@ -942,7 +953,81 @@ def _items_add(conn, body: dict, now: datetime) -> dict:
     return {"added": added, "skipped": skipped}
 
 
-def _settings(conn) -> dict:
+def _day(body: dict, name: str, now: datetime) -> date:
+    value = _text(body, name)
+    if not value:
+        raise ValueError(f"{name} must be a date")
+    return parse_due(value, now.date())
+
+
+def _days_off(conn, body: dict, now: datetime) -> dict:
+    first = _day(body, "from", now)
+    last = _day(body, "to", now) if body.get("to") else first
+    hours = body.get("hours") or 0
+    try:
+        hours = float(hours)
+    except (TypeError, ValueError):
+        raise ValueError("hours must be a number") from None
+    return {"days": take_off(conn, first, last, hours, _text(body, "note"))}
+
+
+def _topic_id(body: dict) -> int:
+    topic_id = body.get("topic_id")
+    if isinstance(topic_id, bool) or not isinstance(topic_id, int) or not 0 < topic_id < 2**63:
+        raise ValueError("topic_id must be an integer")
+    return topic_id
+
+
+def _card_add(conn, body: dict, now: datetime) -> dict:
+    added, _ = cards.add_cards(conn, _topic_id(body), [(_text(body, "question") or "", _text(body, "answer") or "")], now)
+    if not added:
+        raise ValueError("this topic has that card already")
+    return {"added": added}
+
+
+def _deck_read(body: dict) -> dict:
+    found = cards.read_deck(_path(body.get("path")))
+    return {"count": len(found), "sample": [{"question": q[:300], "answer": a[:300]} for q, a in found[:3]]}
+
+
+def _deck_add(conn, body: dict, now: datetime) -> dict:
+    added, skipped = cards.add_cards(conn, _topic_id(body), cards.read_deck(_path(body.get("path"))), now)
+    return {"added": added, "skipped": skipped}
+
+
+def _calendar_read(conn, body: dict, now: datetime) -> dict:
+    known = ics.seen(conn)
+    found = ics.events(ics.read((_text(body, "source") or "").strip()), now.date())
+    return {"events": [{"uid": e.uid, "title": e.title, "first": e.first.isoformat(), "last": e.last.isoformat(),
+                        "all_day": e.all_day, "course": e.course, "known": e.uid in known} for e in found]}
+
+
+def _calendar_add(conn, body: dict, now: datetime) -> dict:
+    chosen = body.get("events")
+    if not isinstance(chosen, list) or not 1 <= len(chosen) <= ics.MAX_EVENTS or not all(isinstance(e, dict) for e in chosen):
+        raise ValueError("choose at least one event")
+    todo = []  # everything is checked before anything is added
+    for e in chosen:
+        uid, title = _text(e, "uid"), _title(e.get("title"))
+        if e.get("as") == "task":
+            todo.append((uid, title, parse_duration(_text(e, "est") or ""), _day(e, "last", now), _text(e, "course") or None))
+        elif e.get("as") == "off":
+            todo.append((uid, title, None, _day(e, "first", now), _day(e, "last", now)))
+        else:
+            raise ValueError("an event becomes a task or a day off")
+    tasks = days = 0
+    for uid, title, est, when, extra in todo:
+        if est is None:
+            days += take_off(conn, max(when, now.date()), extra, note=title)
+        else:
+            add_task(conn, title, est, now=now, due=when, course=extra)
+            tasks += 1
+        if uid:
+            ics.mark(conn, uid, now)
+    return {"tasks": tasks, "days": days}
+
+
+def _settings(conn, now: datetime) -> dict:
     row = next((r for r in conn.execute("PRAGMA database_list") if r["name"] == "main"), None)
     file = row["file"] if row is not None else ""
     return {
@@ -950,6 +1035,8 @@ def _settings(conn) -> dict:
         "separator": ";" if system.windows() else ":",
         "logins": {key: login.saved_user(url, _netrc()) if (url := get_setting(conn, key, "")).startswith("https://") else None
                    for key in SITES},
+        "days_off": [{**d, "from": d["from"].isoformat(), "to": d["to"].isoformat()} for d in off_days(conn, now.date())],
+        "backups": {"folder": system.short(copies.folder(conn)), "days": [p.name for p in copies.copies(conn)]},
         "db": system.short(Path(file)) if file else ":memory:",
         "files": conn.execute("SELECT COUNT(*) FROM files").fetchone()[0],
     }
@@ -1020,11 +1107,10 @@ def _files(conn, query: dict[str, str]) -> dict:
 def state(conn, now: datetime) -> dict:
     conn.execute("BEGIN")
     try:
-        cap = cap_min(conn)
-        tasks, post, risks, crunch = _forecast(conn, now, cap)
+        tasks, post, risks, crunch = _forecast(conn, now)
         by_id = {r.task_id: r for r in risks}
         peak = get_setting(conn, "peak", DEFAULTS["peak"])
-        today = risk_day(conn, now, cap)
+        today = risk_day(conn, now)
         plan = plan_day(tasks, by_id, post, today.left)
         session = running_session(conn)
         running = None
@@ -1048,12 +1134,13 @@ def state(conn, now: datetime) -> dict:
                     "start_by": by_id[t.id].start_by.isoformat() if t.id in by_id else None,
                     "behind": by_id[t.id].behind if t.id in by_id else None,
                     "doubtful": t.id in doubtful,
+                    "repeat": t.repeat,
                     "links": [_link_json(link) for link in links(conn, t.id)],
                 }
                 for t in sorted(tasks, key=lambda t: (t.due or date.max, t.id))
             ],
             "today": {
-                "cap_min": cap,
+                "cap_min": today.cap,
                 "worked_min": today.worked,
                 "review_min": today.reviews,
                 "left_min": today.left,
@@ -1069,6 +1156,7 @@ def state(conn, now: datetime) -> dict:
             "courses": sorted({t.course for t in tasks + finished if t.course}),
             "kinds": sorted({t.kind for t in tasks + finished if t.kind}),
             "llm": llm_available(conn),
+            "extras": extras(conn),
             "spots": len(spot.pending(conn)),
             "exam": {"open": mock.in_progress(conn)},
             "lh": _lh_state(conn, now),
@@ -1100,6 +1188,9 @@ def _allowed(parts: list[str]) -> str | None:
             return "POST" if file_id.isascii() and file_id.isdigit() else None
         case (["api", "tasks"] | ["api", "stop"] | ["api", "items"] | ["api", "topics"]
               | ["api", "energy"] | ["api", "spot", "make"]):
+            return "POST"
+        case (["api", "cards"] | ["api", "decks"] | ["api", "decks", "read"] | ["api", "calendar"]
+              | ["api", "calendar", "read"] | ["api", "days-off"] | ["api", "days-off", "drop"]):
             return "POST"
         case ["api", "spot", "next"]:
             return "GET"
@@ -1204,7 +1295,7 @@ def handle(conn, method: str, path: str, query: dict[str, str], body: dict,
             case ("POST", ["api", "versus", "sync"]):
                 return 200, _versus_sync(conn, now)
             case ("GET", ["api", "settings"]):
-                return 200, _settings(conn)
+                return 200, _settings(conn, now)
             case ("POST", ["api", "settings"]):
                 put_setting(conn, body.get("key"), body.get("value"))
                 return 200, {}
@@ -1304,6 +1395,20 @@ def handle(conn, method: str, path: str, query: dict[str, str], body: dict,
                 return 200, _outline(conn, query)
             case ("POST", ["api", "items"]):
                 return 200, _items_add(conn, body, now)
+            case ("POST", ["api", "cards"]):
+                return 200, _card_add(conn, body, now)
+            case ("POST", ["api", "decks", "read"]):
+                return 200, _deck_read(body)
+            case ("POST", ["api", "decks"]):
+                return 200, _deck_add(conn, body, now)
+            case ("POST", ["api", "calendar", "read"]):
+                return 200, _calendar_read(conn, body, now)
+            case ("POST", ["api", "calendar"]):
+                return 200, _calendar_add(conn, body, now)
+            case ("POST", ["api", "days-off"]):
+                return 200, _days_off(conn, body, now)
+            case ("POST", ["api", "days-off", "drop"]):
+                return 200, {"days": back_on(conn, _day(body, "from", now), _day(body, "to", now) if body.get("to") else None)}
             case ("POST", ["api", "tasks"]):
                 return 200, {"id": _add(conn, body, now)}
             case ("POST", ["api", "tasks", task_id, "edit"]):

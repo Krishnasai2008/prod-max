@@ -139,8 +139,10 @@ export function html(model) {
   return (
     `<h2 id="addstudy-title">Add items from a file</h2>` +
     `<form data-act="add">` +
+    `<div class="field"><label for="addstudy-file">Choose a Markdown, text or PDF file, or drop it here</label>` +
+    `<input id="addstudy-file" class="drop" type="file" data-pick="pick" accept=".md,.markdown,.txt,.pdf,.org,.rst,.tex"></div>` +
     `<div class="field">` +
-    `<label for="addstudy-path">path</label>` +
+    `<label for="addstudy-path">or give its path: changes you make in that file show up in your reviews</label>` +
     `<input id="addstudy-path" name="path" type="text" autocomplete="off"` +
     ` value="${esc(model.path)}" placeholder="~/notes/os.md or ~/slides/week3.pdf">` +
     `</div>` +
@@ -240,6 +242,15 @@ export async function open(ctx, path = "") {
 }
 
 export const actions = {
+  async pick({ file }, ctx) {
+    try {
+      const { path } = await ctx.upload(file);
+      await outline({ path }, ctx);
+    } catch (error) {
+      model.error = message(error);
+    }
+  },
+
   async outline(data, ctx) {
     await outline(data, ctx);
   },

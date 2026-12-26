@@ -1,9 +1,12 @@
 """The local HTTP server behind pm ui: same-origin guard, static page, JSON API."""
+import ipaddress
 import json
 import os
 import re
+import secrets
 import socket
 import sqlite3
+import threading
 import traceback
 from collections.abc import Callable, Mapping
 from datetime import datetime
@@ -14,10 +17,12 @@ from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
 from pm import key as keys
+from pm import qr, uploads
 from pm.api import Raw, handle
-from pm.db import connect
+from pm.db import connect, get_setting, set_setting
 
 PORT = 8321
+PHONE_EVERY = 15  # seconds between looks at the phone setting and the network
 UI = Path(__file__).parent / "ui"
 
 CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/mathjax@3.2.2/; "
@@ -33,7 +38,9 @@ LOCKED_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><tit
 <p>In a terminal, run</p><p><code>pm ui</code></p>
 <p class="muted">It opens this page again, signed in, and this browser stays connected. Other accounts on this computer can't
 get in.</p></div></main></body></html>""".encode()
-_NAME = re.compile(r"[a-z0-9_-]+\.(html|css|js|svg)")
+LOCKED_PHONE = re.sub(rb"<p>In a terminal.*</div>", b"<p>Scan a new code: on the computer, open Settings in pm, or run</p>"
+                      b"<p><code>pm phone</code></p></div>", LOCKED_PAGE, flags=re.DOTALL)
+_NAME = re.compile(r"[a-z0-9_-]+\.(html|css|js|svg|webmanifest)")
 _TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css",
           ".js": "text/javascript", ".svg": "image/svg+xml",
           ".webmanifest": "application/manifest+json"}
@@ -50,21 +57,46 @@ def _header(headers: Mapping[str, str], name: str) -> str | None:
     return None
 
 
-def check(method: str, headers: Mapping[str, str], port: int) -> str | None:
+def check(method: str, headers: Mapping[str, str], port: int, address: str = "127.0.0.1", kind: str = "application/json") -> str | None:
+    """address is where the server listens; kind, what a POST has to carry (never what a plain form on another site can send)."""
     if method not in ("GET", "POST"):
         return "use GET or POST"
+    hosts = [f"{address}:{port}"] + ([f"localhost:{port}"] if address == "127.0.0.1" else [])
     host = _header(headers, "Host")
-    if host not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+    if host not in hosts:
         return "bad host"
     origin = _header(headers, "Origin")
-    if origin is not None and origin not in (f"http://127.0.0.1:{port}",
-                                             f"http://localhost:{port}"):
+    if origin is not None and origin not in [f"http://{name}" for name in hosts]:
         return "bad origin"
     if method == "POST":
         content_type = _header(headers, "Content-Type")
-        if content_type is None or not content_type.startswith("application/json"):
-            return "send json"
+        if content_type is None or not content_type.startswith(kind):
+            return f"send {kind}" if kind != "application/json" else "send json"
     return None
+
+
+# What a phone may do: work with tasks and study. Never settings, files, folders or programs of the computer.
+_ID = r"/\d+"
+_PHONE = {
+    "GET": re.compile(r"/api/(?:ping|state|finished|risk|stats|study|lh|exam|versus|(?:review|spot)/next|practice(?:/next)?"
+                      rf"|bugs(?:{_ID})?|tasks{_ID}/time|items{_ID}/(?:excerpt|page\.png)|questions{_ID}/page\.png|mocks{_ID})"),
+    "POST": re.compile(rf"/api/(?:tasks(?:{_ID}/(?:edit|start|log|done|drop|reopen))?|sessions{_ID}(?:/drop)?|stop|energy|cards"
+                       rf"|items{_ID}/(?:review|suspend)|spots{_ID}/answer|practice/answer|topics(?:{_ID}/edit)?"
+                       rf"|mocks(?:{_ID}/(?:start|finish|retry|items{_ID}(?:/mark)?))?)"),
+}
+NOT_ON_PHONE = "that works only on the computer pm runs on"
+
+
+def lan_address() -> str | None:
+    """This computer's address on the home or campus network. Nothing is sent: it only asks which way out there is."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.254.254.254", 9))
+            address = s.getsockname()[0]
+    except OSError:
+        return None
+    where = ipaddress.ip_address(address)
+    return address if where.is_private and not where.is_loopback else None  # a public address would be the whole internet
 
 
 class Server(ThreadingHTTPServer):
@@ -73,6 +105,7 @@ class Server(ThreadingHTTPServer):
 
     def __init__(self, *args):
         self.links = keys.Links()
+        self.phones: Phones | None = None
         super().__init__(*args)
 
     def server_bind(self) -> None:
@@ -82,10 +115,16 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address[:2]
 
 
-def make_server(db_path: str | Path, port: int,
-                now: Callable[[], datetime], key: str | None = None) -> Server:
-    """key None lets every program on this computer in; serve never does that."""
+def make_server(db_path: str | Path, port: int, now: Callable[[], datetime], key: str | None = None,
+                phone_on: str | None = None, salt: str = "") -> Server:
+    """key None lets every program on this computer in; serve never does that. phone_on: listen there, for phones."""
+    address = phone_on or "127.0.0.1"
+    if phone_on:
+        key = keys.for_phones(key, salt)
+
     class Handler(BaseHTTPRequestHandler):
+        timeout = 60  # a connection that says nothing doesn't hold its thread for ever
+
         def do_GET(self):
             self._dispatch("GET")
 
@@ -111,7 +150,9 @@ def make_server(db_path: str | Path, port: int,
             target = urlsplit(self.path)
             path = target.path
             try:
-                reason = check(method, self.headers, self.server.server_port)
+                upload = path == "/api/upload"
+                reason = check(method, self.headers, self.server.server_port, address,
+                               "application/octet-stream" if upload else "application/json")
                 if reason is not None:
                     status = 405 if reason == "use GET or POST" else 403
                     self._send(status, {"error": reason}, path)
@@ -119,11 +160,17 @@ def make_server(db_path: str | Path, port: int,
                     self._enter(code[-1])
                 elif not self._known(path):
                     if path == "/":
-                        self._send(401, LOCKED_PAGE, path, _TYPES[".html"])
+                        self._send(401, LOCKED_PHONE if phone_on else LOCKED_PAGE, path, _TYPES[".html"])
                     else:
                         self._send(401, {"error": LOCKED}, path)
+                elif phone_on and path.startswith("/api/") and not _PHONE[method].fullmatch(path):
+                    self._send(403, {"error": NOT_ON_PHONE}, path)
                 elif (method, path) == ("POST", "/api/link"):
                     self._send(200, {"code": server.links.new()}, path)
+                elif (method, path) == ("POST", "/api/phone"):
+                    self._phone(path)
+                elif upload:
+                    self._upload(method, path, target.query)
                 elif path.startswith("/api/"):
                     self._api(method, path, target.query)
                 elif method == "GET":
@@ -164,37 +211,85 @@ def make_server(db_path: str | Path, port: int,
             self.send_header("Content-Length", "0")
             self.end_headers()
 
+        def _body(self, path: str) -> dict | None:
+            """The JSON object that was sent; None when it was refused (the answer is out already)."""
+            try:
+                length = max(0, int(self.headers.get("Content-Length") or 0))
+            except ValueError:
+                length = 0
+            if length > MAX_BODY:
+                self._send(413, {"error": "too large"}, path)
+                return None
+            if not length:
+                return {}
+            try:
+                body = json.loads(self.rfile.read(length))
+            except ValueError:
+                body = None
+            if not isinstance(body, dict):
+                self._send(400, {"error": "send a json object"}, path)
+                return None
+            return body
+
         def _api(self, method: str, path: str, query_string: str) -> None:
-            body: dict = {}
-            if method == "POST":
-                raw_length = self.headers.get("Content-Length")
-                try:
-                    length = max(0, int(raw_length)) if raw_length else 0
-                except ValueError:
-                    length = 0
-                if length > MAX_BODY:
-                    self._send(413, {"error": "too large"}, path)
-                    return
-                if length:
-                    try:
-                        body = json.loads(self.rfile.read(length))
-                    except ValueError:
-                        self._send(400, {"error": "send a json object"}, path)
-                        return
-                    if not isinstance(body, dict):
-                        self._send(400, {"error": "send a json object"}, path)
-                        return
+            body = self._body(path) if method == "POST" else {}
+            if body is None:
+                return
             query = {key: values[-1] for key, values in parse_qs(query_string).items()}
             try:
                 conn = connect(db_path)
             except (ValueError, OSError, sqlite3.Error) as e:
                 self._send(503, {"error": f"can't open the database: {e}"}, path)
                 return
+            if phone_on:
+                body.pop("open", None)  # Start opens a task's files on the computer; not from the sofa
             try:
                 status, data = handle(conn, method, path, query, body, now())
             finally:
                 conn.close()
+            if phone_on and path == "/api/state" and status == 200:
+                data["phone"] = True
             self._send(status, data, path)
+
+        def _phone(self, path: str) -> None:
+            """Turn phone access on, and give the link and the code to scan; or, with {"on": false}, off."""
+            body = self._body(path)
+            if body is None:
+                return
+            on = body.get("on") is not False
+            conn = connect(db_path)
+            try:
+                if on and get_setting(conn, "phone", "off") != "on":
+                    set_setting(conn, "phone_salt", secrets.token_hex(8))
+                set_setting(conn, "phone", "on" if on else "off")
+            finally:
+                conn.close()
+            phones = server.phones.sync() if server.phones else None
+            if not on:
+                self._send(200, {"on": False}, path)
+                return
+            if phones is None:
+                self._send(400, {"error": "this computer isn't on a private network (Wi-Fi) right now, or the port is taken there"}, path)
+                return
+            host, at = phones.server_address[:2]
+            url = f"http://{host}:{at}/?code={phones.links.new()}"
+            self._send(200, {"on": True, "url": url, "svg": qr.svg(url)}, path)
+
+        def _upload(self, method: str, path: str, query_string: str) -> None:
+            query = {name: values[-1] for name, values in parse_qs(query_string).items()}
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                if method != "POST":
+                    raise ValueError("use POST")
+                saved = uploads.save(Path(db_path).parent, query.get("name", ""), self.rfile, length, query.get("same"), query.get("for") == "import")
+            except FileExistsError as e:
+                self.close_connection = True
+                self._send(409, {"error": str(e)}, path)
+            except (ValueError, OSError) as e:
+                self.close_connection = True  # the rest of the file is still in the pipe
+                self._send(400, {"error": str(e)}, path)
+            else:
+                self._send(200, {"path": str(saved)}, path)
 
         def _file(self, path: str) -> None:
             if path == "/":
@@ -236,14 +331,71 @@ def make_server(db_path: str | Path, port: int,
         def log_message(self, format, *args):
             pass
 
-    server = Server(("127.0.0.1", port), Handler)
+    server = Server((address, port), Handler)
     server.daemon_threads = True
     return server
 
 
+class Phones:
+    """The second server, on the network's address, there only while the phone setting is on. It follows the computer from
+    one Wi-Fi to the next."""
+
+    def __init__(self, db_path: str | Path, port: int, now: Callable[[], datetime], key: str):
+        self._args = (db_path, port, now, key)
+        self._lock = threading.Lock()
+        self._server: Server | None = None
+        self._salt = ""
+
+    def sync(self) -> Server | None:
+        """Start, move or stop it, as the setting and the network say."""
+        with self._lock:
+            try:
+                conn = connect(self._args[0])
+                try:
+                    on = get_setting(conn, "phone", "off") == "on"
+                    salt = get_setting(conn, "phone_salt", "")
+                finally:
+                    conn.close()
+            except (ValueError, OSError, sqlite3.Error):
+                return self._server
+            address = lan_address() if on else None
+            if self._server and (self._server.server_address[0], self._salt) != (address, salt):
+                self._stop()
+            if address and self._server is None:
+                try:
+                    self._server = make_server(*self._args, phone_on=address, salt=salt)
+                except OSError:
+                    return None
+                self._salt = salt
+                threading.Thread(target=self._server.serve_forever, daemon=True).start()
+            return self._server
+
+    def _stop(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+        self._server = None
+
+    def close(self) -> None:
+        with self._lock:
+            if self._server:
+                self._stop()
+
+    def watch(self, done: threading.Event) -> None:
+        while not done.is_set():
+            try:
+                self.sync()
+            except Exception:
+                traceback.print_exc()
+            done.wait(PHONE_EVERY)
+
+
 def serve(db_path: str | Path, port: int, now: Callable[[], datetime], ready: Callable[[str], None] | None = None) -> int:
     """ready gets a link that signs a browser in, once the port is ours."""
-    server = make_server(db_path, port, now, keys.load(db_path))
+    key = keys.load(db_path)
+    server = make_server(db_path, port, now, key)
+    server.phones = Phones(db_path, port, now, key)
+    done = threading.Event()
+    threading.Thread(target=server.phones.watch, args=(done,), daemon=True).start()
     try:
         if ready is not None:
             ready(f"http://127.0.0.1:{port}/?code={server.links.new()}")
@@ -251,5 +403,7 @@ def serve(db_path: str | Path, port: int, now: Callable[[], datetime], ready: Ca
     except KeyboardInterrupt:
         return 0
     finally:
+        done.set()
+        server.phones.close()
         server.server_close()
     return 0
