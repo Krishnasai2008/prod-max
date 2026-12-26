@@ -93,7 +93,8 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             pm service status | grep -q "pm-watch  running"
             pm service status | grep -q "pm-ui     running"
-            curl -fsS http://127.0.0.1:8321/ | grep -qi "<title>"
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8321/api/state)" = 401 ]
+            curl -fsS -H "Authorization: Bearer $(cat "$LOCALAPPDATA/prod-max/pm.db.key")" http://127.0.0.1:8321/ | grep -qi 'id="nav"'
             for id in UB-Mannheim.TesseractOCR; do winget show --id "$id" -e --accept-source-agreements | grep -a "^Found"; done
           fi
           pm service remove
