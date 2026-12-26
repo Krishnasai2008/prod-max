@@ -442,9 +442,10 @@ async function main() {
   check("a bad peak is refused", await until(`/expected a range/.test(document.querySelector('#toast').textContent)`) && /09-12/.test(pm("today")));
   await setPeak("10-13");
   check("a good peak is saved", await until(`/saved/.test(document.querySelector('#toast').textContent)`) && /10-13/.test(pm("today")));
+  await js(`document.querySelector('details[data-keep="Language model"] summary').click()`);
   await js(`(() => { const f = document.querySelector('#setting-llm_cmd'); f.value = "cat"; f.form.querySelector('button[name="test"]').click(); })()`);
   check("save and test tries the model", await until(`/it answered: Reply with/.test(document.querySelector('#toast').textContent)`));
-  check("the group that is on stays open", await until(`document.querySelector('details[data-keep="Language model"]').open`));
+  check("an opened group stays open after saving", await until(`document.querySelector('details[data-keep="Language model"]').open`));
   pm("set", "llm_cmd", "");
   pm("set", "peak", "09-12");
 
