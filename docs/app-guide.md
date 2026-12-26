@@ -154,7 +154,9 @@ For 30 minutes after you stop a timer, a card asks `how was your energy?` with b
 
 ### The Day card
 
-A bar of time worked today against your hours a day, for example `1h50m of 4h`.
+A bar of time worked today against your hours a day, for example `1h50m of 4h`, and how much is
+left for tasks once the time for today's reviews is set aside. Today's plan and the risk use what is left.
+When nothing is left, the plan is empty and the top card names the next task.
 
 Once you have rated enough sessions, a line under it says `your best hours look like 10-13` with a
 **Use 10-13** button, which saves that as your peak hours.
@@ -168,7 +170,7 @@ Your tasks for today, under **Deep work (peak 09-12)** and then **Shallow**. Eac
 | title, course and kind | what it is |
 | `~1h30m today` | the time planned for it today, corrected for how long things really take you |
 | `due 2026-11-20 (in 3 days)` | the deadline |
-| `BEHIND` | the last safe day to start has passed |
+| `BEHIND` | working at your pace from now, it isn't safely on time any more |
 | `start today` | today is the last safe day to start |
 | the bar and `late 12%` | the chance it misses its deadline: green under 20%, orange under 50%, red above |
 | `first step:` | the small first step you gave it |

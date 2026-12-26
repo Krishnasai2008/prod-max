@@ -58,7 +58,7 @@ class TestApi(ApiCase):
         self.assertIsNone(body["running"])
         self.assertEqual(body["tasks"], [])
         self.assertEqual(body["crunch"], 0.0)
-        self.assertEqual(body["today"], {"cap_min": 240, "worked_min": 0, "peak": "09-12",
+        self.assertEqual(body["today"], {"cap_min": 240, "worked_min": 0, "review_min": 0, "left_min": 240, "peak": "09-12",
                                          "plan": [], "unrated": False, "peak_hint": None})
         self.assertEqual((body["llm"], body["spots"]), (False, 0))
         self.assertEqual((body["reviews_due"], body["new_per_day"]), (0, 10))

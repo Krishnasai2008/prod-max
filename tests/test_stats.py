@@ -35,7 +35,7 @@ class TestStats(unittest.TestCase):
         self.assertEqual(data["estimates"], {"kinds": [], "history": []})
         self.assertEqual(data["deadlines"],
                          {"crunch": 0.0, "open": [], "on_time": 0, "late": 0, "recent": []})
-        self.assertEqual(data["today"], {"cap_min": 240, "worked_min": 0, "plan": []})
+        self.assertEqual(data["today"], {"cap_min": 240, "worked_min": 0, "left_min": 240, "plan": []})
         self.assertEqual(data["study"],
                          {"reviews": 0, "brier": None, "due_now": 0, "bins": [], "topics": [],
                           "held": 0, "due": []})

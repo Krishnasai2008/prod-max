@@ -61,6 +61,29 @@ test("an empty plan says there is nothing to do", () => {
   assert.ok(html(state).includes("nothing to do"));
 });
 
+test("a used-up day names the next task instead of claiming there is nothing to do", () => {
+  const state = structuredClone(STATE);
+  state.running = null;
+  state.today.plan = [];
+  state.today.left_min = 0;
+  state.tasks = [
+    { ...state.tasks[0], id: 8, title: "no date", due: null, running: false },
+    { ...state.tasks[0], id: 9, title: "a <b>", due: "2026-11-20", running: false },
+  ];
+  const out = html(state);
+  assert.ok(!out.includes("nothing to do"));
+  assert.ok(out.includes("No focus time left today. Next up: <b>a &lt;b&gt;</b>"));
+  assert.ok(out.includes('data-act="start" data-id="9"'));
+});
+
+test("the day card says what is left and what reviews take", () => {
+  const state = structuredClone(STATE);
+  Object.assign(state.today, { left_min: 95, review_min: 12 });
+  assert.ok(html(state).includes("1h35m left for tasks today, with 12m set aside for reviews"));
+  delete state.today.left_min;
+  assert.ok(!html(state).includes("left for tasks today"));
+});
+
 test("a session over six hours warns and opens stop as", () => {
   const state = structuredClone(STATE);
   state.running.elapsed_s = 22000;

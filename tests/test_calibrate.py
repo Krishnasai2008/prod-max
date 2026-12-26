@@ -2,7 +2,7 @@ import math
 import random
 import unittest
 
-from pm.calibrate import PRIOR, for_kind, median_ratio, posteriors, sample_ratio, update
+from pm.calibrate import PRIOR, draw, for_kind, left_min, median_ratio, posteriors, ratio_beyond, update
 
 
 class TestCalibrate(unittest.TestCase):
@@ -21,18 +21,37 @@ class TestCalibrate(unittest.TestCase):
         self.assertNotIn("lab", post)
         self.assertIs(for_kind(post, "lab"), post["*"])
 
-    def test_samples_clamped_and_centred(self):
+    def test_a_draw_centres_on_what_was_learned(self):
         rng = random.Random(1)
-        xs = sorted(sample_ratio(PRIOR, rng) for _ in range(2000))
-        self.assertTrue(0.2 <= xs[0] and xs[-1] <= 10)
         tight = update(PRIOR, [math.log(2.0)] * 200)
-        ys = sorted(sample_ratio(tight, rng) for _ in range(2000))
-        self.assertAlmostEqual(ys[1000], 2.0, delta=0.1)
+        mus = sorted(draw(tight, rng)[0] for _ in range(2000))
+        self.assertAlmostEqual(math.exp(mus[1000]), 2.0, delta=0.1)
 
-
-class TestExtremeDraw(unittest.TestCase):
-    def test_tiny_chi2_does_not_overflow(self):
+    def test_a_tiny_gamma_draw_does_not_overflow(self):
         class Rng:
-            def gauss(self, mu, sigma): return 5.0
-            def gammavariate(self, a, b): return 1e-300
-        self.assertEqual(sample_ratio(PRIOR, Rng()), 10.0)
+            def gauss(self, mu, sigma): return mu + 5 * sigma
+            def gammavariate(self, a, b): return 0.0
+        mu, sigma = draw(PRIOR, Rng())
+        self.assertTrue(math.isfinite(mu) and math.isfinite(sigma))
+        self.assertEqual(ratio_beyond(0, mu, sigma, 0.5), 10.0)
+
+
+class TestOverrun(unittest.TestCase):
+    def test_ratio_beyond_is_past_what_is_logged(self):
+        for logged in (0.5, 1.0, 3.0, 9.0):
+            for u in (0.0, 0.3, 0.999999):
+                self.assertGreaterEqual(ratio_beyond(logged, 0.4, 0.3, u) + 1e-9, logged)
+
+    def test_far_past_the_tail_stays_finite(self):
+        self.assertAlmostEqual(ratio_beyond(9.0, 0.0, 1e-3, 0.5), 9.0, places=6)
+        self.assertEqual(ratio_beyond(50.0, 0.0, 1e-3, 0.5), 10.0)
+
+    def test_unlogged_median_is_the_learned_one(self):
+        self.assertAlmostEqual(left_min(PRIOR, 100, 0), 150)
+
+    def test_left_grows_with_the_overrun_instead_of_flat_ten_percent(self):
+        self.assertGreater(left_min(PRIOR, 60, 300), 20)
+        self.assertGreater(left_min(PRIOR, 60, 300), left_min(PRIOR, 60, 90))
+
+    def test_past_the_clamp_keeps_the_floor(self):
+        self.assertEqual(left_min(PRIOR, 60, 6000), 6)

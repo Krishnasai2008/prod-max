@@ -216,3 +216,15 @@ class TestAgentCli(CliCase):
         self.pm("agent", "add", "ping")
         self.assertEqual(self.pm("agent", "run"), (0, "no budget left today (pm set agent_daily_calls N)\n"))
         self.assertIn("#1  ping  queued  0 calls\n", self.pm("agent", "ls")[1])
+
+
+class TestTodayLeft(CliCase):
+    def test_says_what_is_left_and_when_nothing_is(self):
+        self.pm("add", "essay", "--est", "5h", "--due", "+2")
+        self.pm("log", "1", "1h")
+        _, out = self.pm("today")
+        self.assertIn("3h left today: 1h worked of 4h", out)
+        self.pm("log", "1", "3h")
+        _, out = self.pm("today")
+        self.assertIn("no focus time left today (4h worked of 4h)", out)
+        self.assertIn("next up: #1 essay, due 2026-11-11", out)

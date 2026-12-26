@@ -24,7 +24,7 @@ from pm.files import (OPENABLE, courses as file_courses, find, open_file, recent
 from pm.links import add_link, drop_link, links, open_link, open_links
 from pm.llm import ask, available as llm_available
 from pm.notes import notes_dir, url_of
-from pm.risk import cap_min, simulate
+from pm.risk import cap_min, day as risk_day, simulate
 from pm.evidence import misses, short_label
 from pm.study import (add_items, add_topic, calibration, calibration_sources, edit_topic,
                       facets, gap, get_item, get_topic, held, locator_topics, new_cap, next_topic,
@@ -32,7 +32,7 @@ from pm.study import (add_items, add_topic, calibration, calibration_sources, ed
                       suspended_items, track_file, untrack_file, utc)
 from pm.tasks import (LONG_SESSION_MIN, add_task, done, drop_task, edit_task, finished_ratios,
                       finished_tasks, last_note, log_time, open_tasks, rate_session, running_session,
-                      start, stop, unrated, worked_min)
+                      start, stop, unrated)
 from pm.today import plan_day
 from pm.units import parse_due, parse_duration
 
@@ -237,17 +237,18 @@ def _finished(conn) -> dict:
 
 
 def _forecast(conn, now: datetime, cap: int, skip: int = 0):
+    left = None if skip else risk_day(conn, now, cap).left  # a later start day is still whole
     today = now.date() + timedelta(days=skip)
     tasks = open_tasks(conn, now)
     ratios = finished_ratios(conn)
     post = posteriors(ratios)
-    key = (now.date(), skip, cap,
+    key = (now.date(), skip, cap, left,
            tuple((t.id, t.kind, t.est_min, t.due, t.logged_min) for t in tasks),
            tuple(ratios))
     with _CACHE_LOCK:
         entry = _CACHE.get(key)
         if entry is None:
-            entry = simulate(tasks, post, cap, today, rng=random.Random(0))
+            entry = simulate(tasks, post, cap, today, rng=random.Random(0), today_min=left)
             _CACHE[key] = entry
             if len(_CACHE) > _CACHE_MAX:
                 del _CACHE[next(iter(_CACHE))]
@@ -971,7 +972,8 @@ def state(conn, now: datetime) -> dict:
         tasks, post, risks, crunch = _forecast(conn, now, cap)
         by_id = {r.task_id: r for r in risks}
         peak = get_setting(conn, "peak", DEFAULTS["peak"])
-        plan = plan_day(tasks, by_id, post, cap)
+        today = risk_day(conn, now, cap)
+        plan = plan_day(tasks, by_id, post, today.left)
         session = running_session(conn)
         running = None
         if session is not None:
@@ -997,7 +999,9 @@ def state(conn, now: datetime) -> dict:
             ],
             "today": {
                 "cap_min": cap,
-                "worked_min": worked_min(conn, now.date(), now),
+                "worked_min": today.worked,
+                "review_min": today.reviews,
+                "left_min": today.left,
                 "peak": peak,
                 "plan": [{"task_id": t.id, "minutes": minutes} for t, minutes in plan],
                 "unrated": unrated(conn, now),

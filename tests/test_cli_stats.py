@@ -22,7 +22,7 @@ class TestCliStats(CliCase):
         self.assertEqual(code, 0)
         data = json.loads(out)
         self.assertEqual(data["version"], 1)
-        self.assertEqual(data["today"], {"cap_min": 240, "worked_min": 0, "plan": []})
+        self.assertEqual(data["today"], {"cap_min": 240, "worked_min": 0, "left_min": 240, "plan": []})
 
     def test_push_without_url_refuses(self):
         with mock.patch("pm.stats.urlopen") as urlopen:

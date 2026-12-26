@@ -284,9 +284,10 @@ crunch risk 1%  start the queue by 2026-11-11
 
 What each part means:
 
-- **late N%**: the chance this task misses its deadline if you work at `hours_per_day` from today.
+- **late N%**: the chance this task misses its deadline if you work what is left of today and
+  `hours_per_day` from tomorrow.
 - **start by**: the latest day you can start this task and still finish on time 95% of the time.
-  `BEHIND` means that day has already passed.
+  `BEHIND` means a bad run of luck would already make it late.
 - **crunch risk**: the chance that *at least one* deadline slips. This is the number to watch in
   busy weeks.
 - **start the queue by**: the earliest of the start-by dates.
@@ -294,6 +295,16 @@ What each part means:
 How it works: `pm` runs 10,000 simulated futures. In each one, every task's length is drawn from your
 learned bias (so some runs are lucky and some unlucky), and tasks are worked **earliest deadline first**
 at `hours_per_day`. The percentages are just the share of futures in which a task was late.
+
+Three details make the numbers match real weeks:
+
+- **Today is only what's left of it**: `hours_per_day`, minus the time you've worked today, minus about a
+  minute for each review done or due (never more than a quarter of the day), and never past midnight. So a
+  2-hour task due today is safe at 9:00 and nearly hopeless at 23:00.
+- **Being slow is shared.** Each future draws how slow you are once per kind of task, not once per task. Ten
+  labs don't average out: in a slow week they are all slow.
+- **An overrun is news.** A 1-hour task with 3 hours logged is drawn only from lengths over 3 hours, and it
+  makes slow futures likelier for the other tasks of its kind.
 
 ### Risk in the app
 
@@ -324,7 +335,7 @@ Deep work (peak 09-12):
   #2 DBMS pset 2  ~30m
 ```
 
-`pm today` fills today's `hours_per_day` with work, earliest deadline first, using bias-corrected
+`pm today` fills what is left of today's `hours_per_day` with work, earliest deadline first, using bias-corrected
 remaining time (the `~` numbers). Deep tasks are listed under your peak hours, then shallow ones.
 
 It uses **the same order as `pm risk`**, so following `pm today` is exactly the plan the risk numbers

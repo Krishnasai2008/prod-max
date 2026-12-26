@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 import webbrowser
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import urlopen
@@ -30,7 +30,7 @@ from pm.llm import command as llm_command
 from pm.inbox import BUSY, UNPUSHED, apply as apply_inbox
 from pm.links import add_link, drop_link, get_link, links, open_links, short
 from pm.llm import ask as llm_ask
-from pm.risk import cap_min, forecast
+from pm.risk import day as risk_day, forecast
 from pm.snap import diff, snapshot
 from pm.stats import fetch_inbox, push, summary_now
 from pm.evidence import misses, short_label
@@ -731,9 +731,17 @@ def _run(args, conn, now) -> int:
                 print(f"suggested peak {best} (now {peak}): pm set peak {best}")
         case "today":
             tasks, post, risks, _ = forecast(conn, now)
-            plan = plan_day(tasks, {r.task_id: r for r in risks}, post, cap_min(conn))
-            if not plan:
+            left = risk_day(conn, now)
+            plan = plan_day(tasks, {r.task_id: r for r in risks}, post, left.left)
+            if not tasks:
                 print("nothing to do")
+            elif not plan:
+                first = min(tasks, key=lambda t: (t.due or date.max, t.id))
+                print(f"no focus time left today ({d(left.worked)} worked of {d(left.cap)})")
+                print(f"next up: #{first.id} {first.title}" + (f", due {first.due}" if first.due else ""))
+            elif left.worked or left.reviews:
+                print(f"{d(left.left)} left today: {d(left.worked)} worked of {d(left.cap)}"
+                      + (f", {d(left.reviews)} for reviews" if left.reviews else ""))
             peak = get_setting(conn, "peak", DEFAULTS["peak"])
             for energy, header in (("deep", f"Deep work (peak {peak}):"), ("shallow", "Shallow:")):
                 items = [(t, m) for t, m in plan if t.energy == energy]

@@ -319,6 +319,19 @@ def queue(conn, now: datetime, new_cap: int) -> list[Item]:
     return seen + new[:allowed]
 
 
+def due_count(conn, now: datetime, new_cap: int) -> int:
+    """len(queue(...)) without reading any cards."""
+    seen, new = conn.execute(
+        "SELECT coalesce(sum(seen), 0), count(*) - coalesce(sum(seen), 0) FROM (SELECT EXISTS("
+        "SELECT 1 FROM reviews r WHERE r.item_id=i.id) AS seen FROM items i WHERE i.due <= ? AND i.suspended=0)",
+        (utc(now).isoformat(),)).fetchone()
+    return seen + min(new, max(0, new_cap - _started_today(conn, now)))
+
+
+def reviewed_on(conn, day: date) -> int:
+    return conn.execute("SELECT count(*) FROM reviews WHERE substr(ts, 1, 10) = ?", (day.isoformat(),)).fetchone()[0]
+
+
 def held(conn, now: datetime, new_cap: int) -> int:
     _, new, allowed = _due_split(conn, now, new_cap)
     return max(0, len(new) - allowed)

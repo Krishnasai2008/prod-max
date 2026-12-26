@@ -19,9 +19,9 @@ from pm.excerpt import _LINES, _PAGE
 from pm.inbox import done as inbox_done
 from pm.lh import minutes_by_day
 from pm.notes import notes_dir, url_of
-from pm.risk import TaskRisk, cap_min, forecast
+from pm.risk import TaskRisk, day as risk_day, forecast
 from pm.study import calibration, get_topic, held, mastery, new_cap, queue, topics
-from pm.tasks import Task, _minutes, finished_ratios, finished_tasks, worked_min
+from pm.tasks import Task, _minutes, finished_ratios, finished_tasks
 from pm.today import plan_day
 
 MAX_REPLY = 5_000_000  # the site caps what it stores at 5 MB; more than that is not our backup
@@ -141,12 +141,13 @@ def _deadlines(conn, tasks: list[Task], risks: list[TaskRisk], crunch: float) ->
 
 def _today(conn, now: datetime, tasks: list[Task], risks: list[TaskRisk],
            post: dict[str, Posterior]) -> dict:
-    cap = cap_min(conn)
+    left = risk_day(conn, now)
     by_id = {r.task_id: r for r in risks}
-    plan = plan_day(tasks, by_id, post, cap)
+    plan = plan_day(tasks, by_id, post, left.left)
     return {
-        "cap_min": cap,
-        "worked_min": worked_min(conn, now.date(), now),
+        "cap_min": left.cap,
+        "worked_min": left.worked,
+        "left_min": left.left,
         "plan": [
             {"id": t.id, "title": t.title, "course": t.course, "minutes": minutes,
              "energy": t.energy, "due": t.due.isoformat() if t.due else None,

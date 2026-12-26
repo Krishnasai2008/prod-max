@@ -2,11 +2,15 @@ name: tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
 
 permissions:
   contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
@@ -15,6 +19,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3
@@ -22,4 +27,5 @@ jobs:
         with:
           node-version: 26
       - run: uv run python -m unittest discover -s tests
-      - run: node --test notes-site/tests/
+      - run: node --test notes-site/tests/*.test.mjs
+      - run: python3 -m unittest discover -s notes-site/tests

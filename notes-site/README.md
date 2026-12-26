@@ -58,6 +58,6 @@ Versus box under the Planner box (see the main README's Versus section).
 ## Tests
 
 ```sh
-node --test tests/
+node --test tests/*.test.mjs
 python3 -m unittest discover -s tests
 ```

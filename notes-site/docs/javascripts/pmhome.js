@@ -108,7 +108,7 @@ function planHtml(pm, now, local = [], msg = "") {
     const worked = Number(today.worked_min) || 0, cap = Number(today.cap_min) || 0;
     html += `<p class="study-label">${mins(worked)} of ${mins(cap)} today</p>${bar(worked, cap)}`;
     const plan = Array.isArray(today.plan) ? today.plan : [];
-    html += plan.length ? `<ul class="plan-list">${plan.map(planItem).join("")}</ul>` : hint("Nothing planned for today.");
+    html += plan.length ? `<ul class="plan-list">${plan.map(planItem).join("")}</ul>` : hint(today.left_min === 0 && worked > 0 ? "No focus time left today." : "Nothing planned for today.");
   }
   const study = pm.study;
   if (study && Array.isArray(study.due)) {

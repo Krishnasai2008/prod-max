@@ -16,6 +16,13 @@ function firstPlanTask(state) {
   return null;
 }
 
+// the plan is empty once today's hours are used up, though tasks are still open
+function nextUp(state) {
+  const open = [...(state.tasks ?? [])];
+  open.sort((a, b) => String(a.due ?? "9999").localeCompare(String(b.due ?? "9999")) || a.id - b.id);
+  return open[0] ?? null;
+}
+
 function riskLevel(pLate) {
   if (pLate < 0.2) return "green";
   if (pLate < 0.5) return "orange";
@@ -51,6 +58,16 @@ function timer(state) {
         `<button type="button" class="btn btn-primary" data-act="start" data-id="${esc(next.task.id)}">` +
         `Start: ${esc(next.task.title)}` +
         `</button>` +
+        `</div>`
+      );
+    }
+    const waiting = nextUp(state);
+    if (waiting) {
+      return (
+        `<div class="card">` +
+        `<p>No focus time left today. Next up: <b>${esc(waiting.title)}</b>` +
+        `${waiting.due ? `, due ${esc(relDay(waiting.due, dateOf(state)))}` : ""}.</p>` +
+        `<button type="button" class="btn" data-act="start" data-id="${esc(waiting.id)}">Start it anyway</button>` +
         `</div>`
       );
     }
@@ -102,8 +119,19 @@ function meter(state) {
     `<div class="bar" role="progressbar" aria-label="worked today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${width}">` +
     `<span style="width:${width}%"></span>` +
     `</div>` +
+    leftLine(state) +
     peakHint(state) +
     `</div>`
+  );
+}
+
+function leftLine(state) {
+  const left = state.today?.left_min;
+  if (left == null) return "";
+  const reviews = Number(state.today.review_min ?? 0);
+  return (
+    `<p class="muted">${esc(fmtMin(left))} left for tasks today` +
+    `${reviews ? `, with ${esc(fmtMin(reviews))} set aside for reviews` : ""}</p>`
   );
 }
 

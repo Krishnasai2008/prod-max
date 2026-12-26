@@ -2,9 +2,13 @@
 import math
 import random
 from dataclasses import dataclass
+from statistics import NormalDist
 
 MIN_PER_KIND = 3
 CLAMP = (0.2, 10.0)
+FLOOR = 0.1  # an open task always has at least this share of its estimate left
+_STD = NormalDist()
+_FAR = 40.0
 
 
 @dataclass(frozen=True)
@@ -48,12 +52,36 @@ def for_kind(post: dict[str, Posterior], kind: str) -> Posterior:
     return post.get(kind, post["*"])
 
 
-def sample_ratio(p: Posterior, rng: random.Random) -> float:
-    """One draw from the Student-t posterior predictive, back on the ratio scale."""
-    scale = math.sqrt(p.beta * (p.kappa + 1) / (p.alpha * p.kappa))
-    t = rng.gauss(0, 1) / math.sqrt(rng.gammavariate(p.alpha, 2) / (2 * p.alpha))
-    x = min(p.mu + scale * t, 50.0)  # heavy-tailed t can exceed exp's range; e^50 is far past the clamp
+def draw(p: Posterior, rng: random.Random) -> tuple[float, float]:
+    """One plausible (mu, sigma) of the log ratio. Everything of a kind in one simulated future shares it."""
+    sigma = math.sqrt(p.beta / max(rng.gammavariate(p.alpha, 1), 1e-12))
+    return rng.gauss(p.mu, sigma / math.sqrt(p.kappa)), sigma
+
+
+def _z(logged_ratio: float, mu: float, sigma: float) -> float:
+    return (math.log(logged_ratio) - mu) / sigma if logged_ratio > 0 else -math.inf
+
+
+def survival(logged_ratio: float, mu: float, sigma: float) -> float:
+    """How likely a task is to still be open after logged/estimate = logged_ratio."""
+    return 0.5 * math.erfc(_z(logged_ratio, mu, sigma) / math.sqrt(2))
+
+
+def ratio_beyond(logged_ratio: float, mu: float, sigma: float, u: float) -> float:
+    """The ratio a share u of the way through those past logged_ratio; u is a uniform draw, or 0.5 for the median."""
+    tail = survival(logged_ratio, mu, sigma) * (1 - u)
+    # so deep in the tail that the normal's inverse has no digits left: there it falls off like an exponential
+    z = (-_STD.inv_cdf(tail) if 1e-300 < tail < 1
+         else -_FAR if tail >= 1 else _z(logged_ratio, mu, sigma))
+    x = min(mu + sigma * z, 50.0)  # exp overflows past 709; e^50 is far beyond the clamp
     return min(max(math.exp(x), CLAMP[0]), CLAMP[1])
+
+
+def left_min(p: Posterior, est_min: int, logged_min: int) -> float:
+    """Median minutes still to go, given what is logged and that the task isn't finished yet."""
+    scale = math.sqrt(p.beta * (p.kappa + 1) / (p.alpha * p.kappa))
+    total = est_min * ratio_beyond(logged_min / est_min, p.mu, scale, 0.5)
+    return max(total - logged_min, FLOOR * est_min)
 
 
 def median_ratio(p: Posterior) -> float:

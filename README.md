@@ -70,9 +70,9 @@ On macOS, nudges go through `osascript` and files open with `open`; both come wi
 | Command | What it does |
 |---|---|
 | `pm bias` | How far off your estimates are: the median ratio of actual to estimated time, overall and per kind (`x1.40` = things take 40% longer than you think). Before you finish any task it assumes x1.5. |
-| `pm risk` | For each task with a due date: the **chance it's late**, the date you should **start by** (to finish on time 95% of the time) and `BEHIND` if that date has passed. Then the **crunch risk**, the chance that *anything* is late. It runs 10,000 simulations, working tasks earliest deadline first at `hours_per_day`, with each task's length scaled by your learned bias. |
+| `pm risk` | For each task with a due date: the **chance it's late**, the date you should **start by** (to finish on time 95% of the time) and `BEHIND` if that date has passed. Then the **crunch risk**, the chance that *anything* is late. It runs 10,000 simulations, working tasks earliest deadline first at `hours_per_day`, with each task's length scaled by your learned bias. Today counts only for the hours that are left: `hours_per_day` minus what you've worked and about a minute per review, and never past midnight. If you run slow in a simulated week, you run slow on every task of that kind. A task that has overrun its estimate is assumed to need more time, not almost none. |
 | `pm energy` | Your rated energy by clock hour (from `pm stop --energy`), with the minutes behind each, and after at least 10 rated sessions and 5 hours a suggested 3-hour `peak` (`suggested peak 10-13 (now 09-12): pm set peak 10-13`). Sessions over 6h are left out. |
-| `pm today` | Fills today's hours (`hours_per_day`) earliest deadline first, using bias-corrected remaining time. Deep work is listed first under your `peak` hours, then shallow work. |
+| `pm today` | Fills what is left of today's hours (`hours_per_day` minus time worked and reviews) earliest deadline first, using bias-corrected remaining time. Deep work is listed first under your `peak` hours, then shallow work. |
 
 ## The app
 
