@@ -17,6 +17,7 @@ NOW = datetime(2026, 11, 9, 10, 0)
 class TestTopics(unittest.TestCase):
     def setUp(self):
         self.c = connect(":memory:")
+        self.addCleanup(self.c.close)
 
     def test_add_find(self):
         t = add_topic(self.c, "BFS", course="algo", exam_date=date(2026, 12, 1), weight=2)
@@ -63,7 +64,9 @@ class TestTopics(unittest.TestCase):
 
 class TestItems(unittest.TestCase):
     def setUp(self):
-        self.c = connect(":memory:"); self.t = add_topic(self.c, "BFS")
+        self.c = connect(":memory:")
+        self.addCleanup(self.c.close)
+        self.t = add_topic(self.c, "BFS")
         self.i = add_item(self.c, self.t, Path("/n.md"), "BFS", now=NOW)
 
     def test_new_item_due_now(self):
@@ -96,6 +99,7 @@ class TestItems(unittest.TestCase):
 class TestAddItems(unittest.TestCase):
     def setUp(self):
         self.c = connect(":memory:")
+        self.addCleanup(self.c.close)
         self.addCleanup(self.c.close)
         self.t = add_topic(self.c, "BFS")
 
@@ -130,6 +134,7 @@ class TestAddItems(unittest.TestCase):
 class TestQueue(unittest.TestCase):
     def setUp(self):
         self.c = connect(":memory:")
+        self.addCleanup(self.c.close)
         self.addCleanup(self.c.close)
         self.t = add_topic(self.c, "BFS")
 
@@ -240,6 +245,7 @@ class TestQueue(unittest.TestCase):
 class TestNext(unittest.TestCase):
     def setUp(self):
         self.c = connect(":memory:")
+        self.addCleanup(self.c.close)
 
     def exam(self, days):
         return NOW.date() + timedelta(days=days)
@@ -268,7 +274,9 @@ class TestNext(unittest.TestCase):
 
 class TestCalibration(unittest.TestCase):
     def setUp(self):
-        self.c = connect(":memory:"); t = add_topic(self.c, "x")
+        self.c = connect(":memory:")
+        self.addCleanup(self.c.close)
+        t = add_topic(self.c, "x")
         self.items = [add_item(self.c, t, Path("/n.md"), None, now=NOW - timedelta(days=60)) for _ in range(3)]
 
     def test_empty(self):
@@ -296,6 +304,7 @@ class AddItemsCards(unittest.TestCase):
         from pm.db import connect
         from pm.study import add_items, add_topic
         c = connect(":memory:")
+        self.addCleanup(c.close)
         t = add_topic(c, "paging")
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "n.md"
@@ -316,6 +325,7 @@ class FileCase(unittest.TestCase):
     def setUp(self):
         import tempfile
         self.c = connect(":memory:")
+        self.addCleanup(self.c.close)
         self.addCleanup(self.c.close)
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
@@ -450,7 +460,9 @@ class TestMastery(FileCase):
 
 class TestCalibrationSources(unittest.TestCase):
     def setUp(self):
-        self.c = connect(":memory:"); t = add_topic(self.c, "x")
+        self.c = connect(":memory:")
+        self.addCleanup(self.c.close)
+        t = add_topic(self.c, "x")
         self.items = [add_item(self.c, t, Path("/n.md"), None, now=NOW - timedelta(days=60)) for _ in range(3)]
         for item, grade, conf in zip(self.items, (3, 1, 1), (0.9, 0.9, 0.1)):
             record_review(self.c, item, grade, conf, NOW)

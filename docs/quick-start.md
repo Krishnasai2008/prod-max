@@ -1,7 +1,7 @@
 # pm quick start
 
 Your first day with `pm`, in about 15 minutes. This page has only what you need to get going. The
-[usage guide](usage-guide.md) explains every feature in depth, and the [README](../README.md) lists
+[usage guide](usage-guide.md) explains every feature in depth, and the [reference](reference.md) lists
 every command and setting.
 
 **About the examples:** names such as `maths`, `differentiation`, `Maths problem set 3` and
@@ -9,14 +9,27 @@ every command and setting.
 
 ## 1. Install and check
 
-Follow step 1 of [SETUP-linux.md](../SETUP-linux.md#1-install) or [SETUP-mac.md](../SETUP-mac.md#1-install),
-then:
+Linux or macOS, in a terminal:
 
 ```
-pm doctor          # shows what is set up and what is missing
+curl -LsSf https://raw.githubusercontent.com/Krishnasai2008/prod-max/main/install.sh | sh
+```
+
+Windows, in PowerShell:
+
+```
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/Krishnasai2008/prod-max/main/install.ps1 | iex"
+```
+
+It ends with a few questions about your day. Then open a new terminal and look:
+
+```
+pm doctor          # shows what is set up, and how to fix what isn't
 ```
 
 ## 2. Tell pm about your day
+
+`pm setup` asks this, and can be run again. By hand:
 
 ```
 pm set hours_per_day 4      # focused hours you really work, not hours awake
@@ -125,14 +138,15 @@ for the keys. The app and the commands share one database, so mix them freely. T
 ## Try it without touching your real data
 
 ```
-export PM_DB=/tmp/pm-test.db     # a throwaway database for this terminal
+export PM_DB=/tmp/pm-test.db          # Linux, macOS: a throwaway database for this terminal
+$env:PM_DB = "$env:TEMP\pm-test.db"   # Windows PowerShell
 ```
 
 ## Where next
 
 | You want | Read |
 |---|---|
-| Background indexing, nudges, the app as a service | [SETUP-linux.md](../SETUP-linux.md) or [SETUP-mac.md](../SETUP-mac.md), steps 3–5 |
+| Background indexing, nudges, the app as a service | the setup guide for [Linux](../SETUP-linux.md), [macOS](../SETUP-mac.md) or [Windows](../SETUP-windows.md), steps 3–5 |
 | Mock tests, practice problems, the question bank | [Testing yourself](usage-guide.md#testing-yourself), [Practice](usage-guide.md#practice) |
 | Mastery and overconfidence | [Studying with spaced repetition](usage-guide.md#studying-with-spaced-repetition) |
 | The study contest with friends | [Versus](usage-guide.md#versus-studying-against-friends) |

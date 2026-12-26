@@ -51,7 +51,7 @@ It opens the page in your browser and runs until you press Ctrl-C in that termin
 - Run `pm ui` while it is already running and it opens the page and exits.
 - If another program has the port, it says `error: port 8321 is in use; try pm ui --port 8322`.
 - `pm ui --install` only writes the service file and prints the line that starts it. The setup guides
-  ([Linux](../SETUP-linux.md#5-the-app), [Mac](../SETUP-mac.md#5-the-app)) have that step.
+  ([Linux](../SETUP-linux.md#5-the-app), [Mac](../SETUP-mac.md#5-the-app), [Windows](../SETUP-windows.md#5-the-app)) have that step.
 
 The app and the `pm` commands share one database. A timer started in a terminal shows up in the app,
 and a task added in the app shows up in `pm ls`.
@@ -538,8 +538,8 @@ value stays.
 | **Peak hours** | when deep work goes first, like `09-12` |
 | **New study items a day** | how many never-reviewed items enter the review queue each day; the rest wait |
 | **Nudge hours** | reminders to start a task are only sent between these hours, like `08-22` |
-| **Watched folders** | folders to index for Files, separated by `:` |
-| **Ignored folders** | folders under the watched ones to skip, separated by `:` |
+| **Watched folders** | folders to index for Files, separated by `:` (`;` on Windows) |
+| **Ignored folders** | folders under the watched ones to skip, separated by `:` (`;` on Windows) |
 | **Course codes** | `name=CODE` pairs separated by `;`, used to tag files by course |
 | **Notes site address** | `https://…` of your notes site, where the stats summary is sent |
 | **Scoreboard address** | `https://…` of the Versus scoreboard; empty turns Versus off |
@@ -658,7 +658,8 @@ The study scoreboard against your friends.
 
 **When it is off**, the screen says so and links to Settings, where you set the scoreboard address.
 Joining also needs a login; see the setup guide, step 11
-([Linux](../SETUP-linux.md#11-join-a-scoreboard), [Mac](../SETUP-mac.md#11-join-a-scoreboard)).
+([Linux](../SETUP-linux.md#11-join-a-scoreboard), [Mac](../SETUP-mac.md#11-join-a-scoreboard),
+[Windows](../SETUP-windows.md#11-join-a-scoreboard)).
 
 **When it is on**, it shows:
 

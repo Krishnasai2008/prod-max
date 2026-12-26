@@ -3,13 +3,10 @@
 This guide takes you from nothing to a fully working `pm` on macOS, one step at a time. It has the same
 steps as the [Linux guide](SETUP-linux.md); only the installing and the background services differ. Steps
 1–6 are the core (about 15 minutes). Steps 7–12 are optional; each one adds a feature, and `pm` works
-without it. The [README](README.md) has every command and setting in full, and the
+without it. The [reference](docs/reference.md) has every command and setting in full, and the
 [usage guide](docs/usage-guide.md) explains why things work the way they do.
 
 **Joining a friend's scoreboard?** Do steps 1, 2, 4 and 11. The rest can wait.
-
-`pm` has not been run on a real Mac yet. After installing, run its tests once (step 1) and tell whoever
-sent you here what failed.
 
 At any point, `pm doctor` shows what is set up and what is missing. It is the quickest way to find your
 place in this guide.
@@ -29,36 +26,26 @@ place in this guide.
 | [11. Join a scoreboard](#11-join-a-scoreboard) | a daily study contest with friends | optional |
 | [12. Host a scoreboard](#12-host-a-scoreboard) | the site your friends' `pm` syncs with | optional |
 
-**Already using pm and just updated?** Run `pm doctor`, restart the services that are running (see
-*Updating later* below), and go through the steps for anything `doctor` says is not set.
+**Already using pm and just updated?** Run `pm doctor` and go through the steps for anything it says is not set.
 
 ---
 
 ## 1. Install
 
-You need macOS, Python 3.12 or newer, [uv](https://docs.astral.sh/uv/) and git. With
-[Homebrew](https://brew.sh):
-
 ```sh
-brew install python@3.12 uv git
-git clone <your copy of this repo> ~/prod-max
-cd ~/prod-max
-uv tool install --editable .     # puts `pm` on your PATH
-pm doctor
+curl -LsSf https://raw.githubusercontent.com/Krishnasai2008/prod-max/main/install.sh | sh
 ```
 
-The first command creates the database at `~/.local/share/prod-max/pm.db`, the same place as on Linux.
-Everything `pm` knows lives in that one file.
+This installs [uv](https://docs.astral.sh/uv/) if you don't have it (it brings its own Python), then `pm`, and then
+starts `pm setup`, which asks about steps 2, 3, 4, 5, 7, 8 and 11 below. Enter keeps the suggested answer, every
+optional step can be skipped, and `pm setup` can be run again at any time. You need no administrator and no git.
 
-Then run the tests once, from the repo folder:
+If you answered everything there, go on with [step 6](#6-first-tasks-and-topics). The other steps explain
+each part, and how to change it by hand.
 
-```sh
-uv run python -m unittest discover -s tests
-```
+The database is `~/.local/share/prod-max/pm.db`. Everything `pm` knows lives in that one file.
 
-It should end with `OK` (some tests say `skipped` when an optional program is missing; that is fine).
-
-`doctor`'s bottom half lists optional programs. Install the ones it marks missing, for the features you want:
+`pm doctor` lists the optional programs and prints the command that installs each missing one on your system:
 
 | Program | Homebrew | Used for |
 |---|---|---|
@@ -68,16 +55,11 @@ It should end with `OK` (some tests say `skipped` when an optional program is mi
 
 Desktop nudges (`osascript`) and opening files (`open`) come with macOS, so they need nothing extra.
 
-**Updating later:** `git pull` in the repo is enough, because the install is editable. Then restart the
-services that are running, so they run the new code:
+**Updating later:** run the install line again. It also restarts the background programs. The first command after an
+update upgrades the database by itself and keeps a copy of the old one next to it (`pm.db.v12.bak`).
 
-```sh
-launchctl unload ~/Library/LaunchAgents/dev.prod-max.pm-watch.plist && launchctl load -w ~/Library/LaunchAgents/dev.prod-max.pm-watch.plist
-launchctl unload ~/Library/LaunchAgents/dev.prod-max.pm-ui.plist && launchctl load -w ~/Library/LaunchAgents/dev.prod-max.pm-ui.plist
-```
-
-The first command after an update upgrades the database by itself and keeps a copy of the old one next
-to it (`pm.db.v12.bak`).
+**To change the code** instead, clone the repo and run `uv tool install --editable .` in it. Then `git pull` updates
+it, followed by `pm service restart`.
 
 ## 2. Your day
 
@@ -116,23 +98,14 @@ add on your phone every 5 minutes. On a Mac it runs as a launchd agent:
 pm watch --install
 ```
 
-It prints the file it wrote and the line that starts it:
-
-```
-wrote /Users/you/Library/LaunchAgents/dev.prod-max.pm-watch.plist
-start it: launchctl load -w /Users/you/Library/LaunchAgents/dev.prod-max.pm-watch.plist
-```
-
-Run that `launchctl load -w …` line. The agent starts at login from then on, and launchd starts it again
-if it stops.
+That starts it now and at every login, and launchd starts it again if it stops.
 
 The agent keeps the `PATH` your terminal had when you ran `pm watch --install`, so Homebrew's programs
-are found. If you install Homebrew or change your `PATH` later, run `pm watch --install` again, then
-unload and load the agent.
+are found. If you install Homebrew or change your `PATH` later, run `pm watch --install` again.
 
 Check it with `pm doctor` (the `daemon` line). The agent's output is not kept anywhere. To see what the
-daemon does, unload the agent and run it in a terminal instead (`pm watch`; Ctrl-C stops it), then load
-the agent again. To try a single round by hand: `pm watch --once`.
+daemon does, stop the agent (`pm service stop watch`) and run it in a terminal instead (`pm watch`; Ctrl-C stops it),
+then `pm service start watch`. To try a single round by hand: `pm watch --once`.
 
 ## 5. The app
 
@@ -144,7 +117,6 @@ To have it always running instead:
 
 ```sh
 pm ui --install
-launchctl load -w ~/Library/LaunchAgents/dev.prod-max.pm-ui.plist
 ```
 
 Then bookmark `http://127.0.0.1:8321`. It only listens on your own machine. Press `?` in the app for its
@@ -172,7 +144,7 @@ pm review                   # due items: bet your confidence, see the answer, gr
 ```
 
 The app's Study screen does the same with **Add items from a file**. `pm study next` tells you what to study
-first. Practice problems, past papers and mock tests are in the README under *Practice* and *Tests and past
+first. Practice problems, past papers and mock tests are in the [reference](docs/reference.md) under *Practice* and *Tests and past
 papers*.
 
 ## 7. The notes site
@@ -186,14 +158,11 @@ pm set notes_url https://<project>.pages.dev
 pm set notes_dir ~/prod-max/notes-site/docs      # so review items link to their note
 ```
 
-`pm` logs in with `~/.netrc`, which must be readable only by you:
-
-```
-machine <project>.pages.dev login <USER> password <PASSWORD>
-```
+`pm login` asks for your site's user name and password, saves them in `~/.netrc` (readable only by you) and checks
+that the site takes them:
 
 ```sh
-chmod 600 ~/.netrc
+pm login https://<project>.pages.dev
 pm stats --push             # prints "pushed N KB to <project>.pages.dev"
 ```
 
@@ -283,7 +252,7 @@ and copy a backup over `pm.db`. Time Machine covers the backups folder if it bac
 
 Versus is a daily study contest with friends. Each player's `pm` sends one site, the hub, a card of
 numbers per day (minutes studied, reviews done, quiz and test answers right, syllabus gained) and gets
-everyone's cards back. No task titles or file names go into it. The [README](README.md#versus) says how a
+everyone's cards back. No task titles or file names go into it. The [reference](docs/reference.md#versus) says how a
 day is won.
 
 You need the hub's address and a login for it from whoever runs it (step 12). You don't need a notes
@@ -293,14 +262,8 @@ site of your own.
 pm set versus_url https://<hub>.pages.dev
 ```
 
-Add the hub's login to `~/.netrc`, on a line of its own (next to your notes site's line, if you have one):
-
-```
-machine <hub>.pages.dev login <USER> password <PASSWORD>
-```
-
 ```sh
-chmod 600 ~/.netrc
+pm login https://<hub>.pages.dev
 pm versus --sync            # sends your numbers and prints the board
 ```
 
@@ -314,7 +277,7 @@ Planner box. To stop playing: `pm set versus_url ""`.
 Your notes site from step 7 can be the hub. It needs the current `notes-site/` (the `/api/versus`
 route); if you put your site online before that, push the update first.
 
-Play yourself with the same address as `notes_url`; your `~/.netrc` line already covers it:
+Play yourself with the same address as `notes_url`; your saved login already covers it:
 
 ```sh
 pm set versus_url https://<project>.pages.dev

@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
+from pm import system
 from tests.helpers import CliCase
 
 FIXTURES = Path(__file__).parent / "lh"
@@ -67,7 +68,7 @@ class TestLhCli(CliCase):
         code, out = self.pm("lh", "install")
         self.assertEqual(code, 0)
         lines = out.splitlines()
-        self.assertEqual(lines[0], f"installed the pm plugin in {self.root / 'plugins' / 'pm-bridge'}")
+        self.assertEqual(lines[0], f"installed the pm plugin in {system.short(self.root / 'plugins' / 'pm-bridge')}")
         self.assertEqual(lines[1:], ["enable it in LearnHarness: Settings → Community plugins → pm planner bridge,"
                                      " then restart LearnHarness", "it needs pm ui running: pm ui --install"])
         self.assertTrue(self.pm("lh", "install")[1].startswith("updated the pm plugin in"))

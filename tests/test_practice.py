@@ -24,6 +24,7 @@ def answer_for(p):
 class PracticeCase(unittest.TestCase):
     def setUp(self):
         self.c = connect(":memory:")
+        self.addCleanup(self.c.close)
         self.paging = study.add_topic(self.c, "paging", course="os")
         self.sched = study.add_topic(self.c, "sched", course="os")
 

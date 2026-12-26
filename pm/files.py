@@ -88,12 +88,16 @@ def _fts_name(path: str) -> str:
     return Path(path).name.replace("_", " ").replace("-", " ").replace(".", " ")
 
 
+def _under(path: str, folder: str) -> bool:
+    return path.startswith(folder.rstrip(os.sep) + os.sep)  # a whole drive, D:\\, already ends in one
+
+
 def _folder(path: str, roots: list[str]) -> str | None:
     """The first folder under the most specific watched root: docs/ai-ml/x/y.md -> ai-ml."""
-    root = max((r for r in roots if path.startswith(r + os.sep)), key=len, default=None)
+    root = max((r for r in roots if _under(path, r)), key=len, default=None)
     if root is None:
         return None
-    parts = path[len(root) + 1:].split(os.sep)
+    parts = path[len(root.rstrip(os.sep)) + 1:].split(os.sep)
     return parts[0] if len(parts) > 1 else None
 
 
@@ -180,9 +184,9 @@ def scan(conn, now: datetime, extract=text_of, limit: int = PER_TICK) -> Scan:
     pending = len(changed) - min(len(changed), limit)
     removed = 0
     for key, (file_id, _, _) in existing.items():
-        if key in seen or any(key.startswith(d + os.sep) for d in unreadable):
+        if key in seen or any(_under(key, d) for d in unreadable):
             continue
-        if any(key == root or key.startswith(root + os.sep) for root in root_strings):
+        if any(key == root or _under(key, root) for root in root_strings):
             conn.execute("DELETE FROM files_fts WHERE rowid=?", (file_id,))
             conn.execute("DELETE FROM files WHERE id=?", (file_id,))
             removed += 1

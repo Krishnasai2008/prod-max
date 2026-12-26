@@ -74,7 +74,7 @@ jobs:
             pm service status | grep -q "pm-watch  running"
             pm service status | grep -q "pm-ui     running"
             curl -fsS http://127.0.0.1:8321/ | grep -qi "<title>"
-            for id in $(uv run --no-project python -c "import sys; sys.path.insert(0, '.'); from pm import tools; print(*{t.package['winget'] for t in tools._ALL})"); do winget show --id "$id" -e --accept-source-agreements | head -3; done
+            for id in UB-Mannheim.TesseractOCR; do winget show --id "$id" -e --accept-source-agreements | grep -a "^Found"; done
           fi
           pm service remove
           pm service status

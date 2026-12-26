@@ -2,8 +2,9 @@
 
 This guide takes you from nothing to a fully working `pm`, one step at a time. Steps 1–6 are the core
 (about 15 minutes). Steps 7–12 are optional; each one adds a feature, and `pm` works without it. The
-[README](README.md) has every command and setting in full, and the [usage guide](docs/usage-guide.md)
-explains why things work the way they do. On a Mac, follow [SETUP-mac.md](SETUP-mac.md) instead.
+[reference](docs/reference.md) has every command and setting in full, and the [usage guide](docs/usage-guide.md)
+explains why things work the way they do. There are guides for
+[macOS](SETUP-mac.md) and [Windows](SETUP-windows.md) too.
 
 At any point, `pm doctor` shows what is set up and what is missing. It is the quickest way to find your
 place in this guide.
@@ -23,27 +24,26 @@ place in this guide.
 | [11. Join a scoreboard](#11-join-a-scoreboard) | a daily study contest with friends | optional |
 | [12. Host a scoreboard](#12-host-a-scoreboard) | the site your friends' `pm` syncs with | optional |
 
-**Already using pm and just updated?** Run `pm doctor`, restart the services that are running
-(`systemctl --user restart pm-watch pm-ui`, so they run the new code), and go through the steps for
-anything `doctor` says is not set.
+**Already using pm and just updated?** Run `pm doctor` and go through the steps for anything it says is not set.
 
 ---
 
 ## 1. Install
 
-You need Linux with systemd, Python 3.12 or newer, [uv](https://docs.astral.sh/uv/) and git.
-
 ```sh
-git clone <your copy of this repo> ~/prod-max
-cd ~/prod-max
-uv tool install --editable .     # puts `pm` on your PATH
-pm doctor
+curl -LsSf https://raw.githubusercontent.com/Krishnasai2008/prod-max/main/install.sh | sh
 ```
 
-The first command creates the database at `~/.local/share/prod-max/pm.db`. Everything `pm` knows lives in
-that one file.
+This installs [uv](https://docs.astral.sh/uv/) if you don't have it (it brings its own Python), then `pm`, and then
+starts `pm setup`, which asks about steps 2, 3, 4, 5, 7, 8 and 11 below. Enter keeps the suggested answer, every
+optional step can be skipped, and `pm setup` can be run again at any time. You need no administrator and no git.
 
-`doctor`'s bottom half lists optional programs. Install the ones it marks missing, for the features you want:
+If you answered everything there, go on with [step 6](#6-first-tasks-and-topics). The other steps explain
+each part, and how to change it by hand.
+
+The database is `~/.local/share/prod-max/pm.db`. Everything `pm` knows lives in that one file.
+
+`pm doctor` lists the optional programs and prints the command that installs each missing one on your system:
 
 | Program | Arch | Debian / Ubuntu | Used for |
 |---|---|---|---|
@@ -52,9 +52,11 @@ that one file.
 | `notify-send` | `libnotify` | `libnotify-bin` | desktop nudges |
 | `node` | `nodejs` | `nodejs` | only the LearnHarness plugin (step 9) |
 
-**Updating later:** `git pull` in the repo is enough, because the install is editable. Then restart the
-services (`systemctl --user restart pm-watch pm-ui`). The first command after an update upgrades the
-database by itself and keeps a copy of the old one next to it (`pm.db.v12.bak`).
+**Updating later:** run the install line again. It also restarts the background programs. The first command after an
+update upgrades the database by itself and keeps a copy of the old one next to it (`pm.db.v12.bak`).
+
+**To change the code** instead, clone the repo and run `uv tool install --editable .` in it. Then `git pull` updates
+it, followed by `pm service restart`.
 
 ## 2. Your day
 
@@ -90,10 +92,9 @@ scoreboard (once step 11 is done) and (once step 7 is done) pushes stats every h
 
 ```sh
 pm watch --install
-systemctl --user daemon-reload && systemctl --user enable --now pm-watch
 ```
 
-Check it with `pm doctor` (the `daemon` line), or read its log with `journalctl --user -u pm-watch`.
+That starts it now and at every login. Check it with `pm service status`, or read its log with `journalctl --user -u pm-watch`.
 To try a single round by hand: `pm watch --once`.
 
 ## 5. The app
@@ -106,7 +107,6 @@ To have it always running instead:
 
 ```sh
 pm ui --install
-systemctl --user daemon-reload && systemctl --user enable --now pm-ui
 ```
 
 Then bookmark `http://127.0.0.1:8321`. It only listens on your own machine. Press `?` in the app for its
@@ -134,7 +134,7 @@ pm review                   # due items: bet your confidence, see the answer, gr
 ```
 
 The app's Study screen does the same with **Add items from a file**. `pm study next` tells you what to study
-first. Practice problems, past papers and mock tests are in the README under *Practice* and *Tests and past
+first. Practice problems, past papers and mock tests are in the [reference](docs/reference.md) under *Practice* and *Tests and past
 papers*.
 
 ## 7. The notes site
@@ -148,14 +148,11 @@ pm set notes_url https://<project>.pages.dev
 pm set notes_dir ~/prod-max/notes-site/docs      # so review items link to their note
 ```
 
-`pm` logs in with `~/.netrc`, which must be readable only by you:
-
-```
-machine <project>.pages.dev login <USER> password <PASSWORD>
-```
+`pm login` asks for your site's user name and password, saves them in `~/.netrc` (readable only by you) and checks
+that the site takes them:
 
 ```sh
-chmod 600 ~/.netrc
+pm login https://<project>.pages.dev
 pm stats --push             # prints "pushed N KB to <project>.pages.dev"
 ```
 
@@ -191,8 +188,8 @@ Nothing else needs it. Whatever the command talks to sees parts of your notes an
 | Ollama | `ollama run qwen2.5:7b` | Stays on your machine. Needs `ollama serve` running and the model pulled (`ollama pull qwen2.5:7b`). Small models make weaker cards. |
 | [`llm`](https://llm.datasette.io) | `llm -m <model>` | Any provider `llm` has a plugin for. |
 
-Use the full path to the program (`~/.local/bin/claude`, not `claude`): the daemon runs under systemd,
-whose PATH may not include your own folders. `pm doctor` says `(not found on PATH)` when it can't find it.
+The full path to the program (`~/.local/bin/claude`, not `claude`) always works; the daemon knows the PATH your
+terminal had when you ran `pm watch --install`. `pm doctor` says `(not found on PATH)` when it can't find it.
 
 ```sh
 pm set llm_cmd '~/.local/bin/claude -p --tools "" --no-session-persistence --model haiku'
@@ -240,7 +237,7 @@ and copy a backup over `pm.db`. Put the backups folder in whatever you already b
 
 Versus is a daily study contest with friends. Each player's `pm` sends one site, the hub, a card of
 numbers per day (minutes studied, reviews done, quiz and test answers right, syllabus gained) and gets
-everyone's cards back. No task titles or file names go into it. The [README](README.md#versus) says how a
+everyone's cards back. No task titles or file names go into it. The [reference](docs/reference.md#versus) says how a
 day is won.
 
 You need the hub's address and a login for it from whoever runs it (step 12). You don't need a notes
@@ -250,14 +247,8 @@ site of your own.
 pm set versus_url https://<hub>.pages.dev
 ```
 
-Add the hub's login to `~/.netrc`, on a line of its own (next to your notes site's line, if you have one):
-
-```
-machine <hub>.pages.dev login <USER> password <PASSWORD>
-```
-
 ```sh
-chmod 600 ~/.netrc
+pm login https://<hub>.pages.dev
 pm versus --sync            # sends your numbers and prints the board
 ```
 
@@ -271,7 +262,7 @@ Planner box. To stop playing: `pm set versus_url ""`.
 Your notes site from step 7 can be the hub. It needs the current `notes-site/` (the `/api/versus`
 route); if you put your site online before that, push the update first.
 
-Play yourself with the same address as `notes_url`; your `~/.netrc` line already covers it:
+Play yourself with the same address as `notes_url`; your saved login already covers it:
 
 ```sh
 pm set versus_url https://<project>.pages.dev

@@ -114,8 +114,10 @@ class TestParse(unittest.TestCase):
 
 class TestSync(unittest.TestCase):
     def test_memory_has_no_folder(self):
-        self.assertIsNone(folder_of(sqlite3.connect(":memory:")))
-        self.assertEqual(sync(sqlite3.connect(":memory:")), [])
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        self.assertIsNone(folder_of(conn))
+        self.assertEqual(sync(conn), [])
 
     def test_sync(self):
         with tempfile.TemporaryDirectory() as d:

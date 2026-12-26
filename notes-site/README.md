@@ -40,20 +40,16 @@ pm set notes_url https://<project>.pages.dev
 pm set notes_dir ~/prod-max/notes-site/docs     # wherever your clone is
 ```
 
-Then give `pm` the login, in `~/.netrc` (pm ignores the file unless only you can read it):
-
-```
-machine <project>.pages.dev login USER password PASS
-```
+Then give `pm` the login. It asks for the user name and password, and checks them against the site:
 
 ```sh
-chmod 600 ~/.netrc
+pm login
 pm stats --push      # prints "pushed N KB to <project>.pages.dev"
 ```
 
 The daemon (`pm watch --install`) pushes every hour and picks up what you add on the site's home page every
 5 minutes. The stats page is at `/stats/`. With pm's `versus_url` set, the home page also shows a
-Versus box under the Planner box (see the main README's Versus section).
+Versus box under the Planner box (see [Versus](../docs/reference.md#versus)).
 
 ## Tests
 

@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from pm import service
+from pm.db import SEEN, connect, default_path, set_setting
 from tests.helpers import CliCase
 
 
@@ -92,6 +93,19 @@ class TestLinux(CliCase):
             self.assertEqual(call.call_args_list[-1].args[0], ["systemctl", "--user", "restart", "pm-watch"])
             self.assertEqual(self.pm("service", "remove", "watch")[1], "removed pm-watch\n")
             self.assertFalse(service.installed("pm-watch"))
+
+    def test_a_stopped_daemon_does_not_read_as_running(self):
+        with self.env(), mock.patch("pm.service._call", return_value=True), \
+                mock.patch("pm.service.shutil.which", return_value="/x/pm"), mock.patch("pm.cli._ping", return_value=False):
+            self.pm("service", "install", "watch")
+            c = connect(default_path())
+            set_setting(c, SEEN, "2026-11-09T09:59:55")
+            c.commit()
+            c.close()
+            self.assertIn("pm-watch  running", self.pm("service", "status")[1])
+            self.pm("service", "stop", "watch")
+            self.assertIn("pm-watch  not running, starts at login", self.pm("service", "status")[1])
+            self.assertIn("last seen 2026-11-09 09:57", self.pm("doctor")[1])
 
     def test_without_systemd_it_says_how(self):
         with self.env(), mock.patch("pm.service._call", return_value=False), \

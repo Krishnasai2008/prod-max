@@ -6,8 +6,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
+from pm import system
 from pm.db import connect, set_setting
-from pm.files import (Hit, Scan, course_codes, course_of, courses, find, open_file, recent,
+from pm.files import (_folder, _under, Hit, Scan, course_codes, course_of, courses, find, open_file, recent,
                       reveal, roots, scan, total)
 from pm.tasks import add_task
 
@@ -60,10 +61,17 @@ class TestFiles(unittest.TestCase):
         self.write("Data/Packages/a.txt", "tensor")
         self.write("lab.txt", "paging")
         self.assertEqual(scan(self.c, NOW, fake_extract).added, 2)
-        set_setting(self.c, "watch_ignore", f"{self.root}/Data/:/nowhere")
+        set_setting(self.c, "watch_ignore", system.join_folders([f"{self.root}/Data/", "~/nowhere"]))
         self.assertEqual(scan(self.c, NOW, fake_extract), Scan(0, 0, 1, 0))
         self.assertEqual(find(self.c, "tensor"), [])
         self.assertEqual(len(find(self.c, "paging")), 1)
+
+    def test_a_whole_drive_as_the_root(self):
+        root = os.path.abspath(os.sep)  # / or C:\\
+        self.assertEqual(_folder(os.path.join(root, "os", "a.txt"), [root]), "os")
+        self.assertIsNone(_folder(os.path.join(root, "a.txt"), [root]))
+        self.assertTrue(_under(os.path.join(root, "a.txt"), root))
+        self.assertFalse(_under(os.path.join(root, "osx", "a"), os.path.join(root, "os")))
 
     def test_roots(self):
         set_setting(self.c, "watch", f"{self.root}:~/Downloads")
@@ -361,16 +369,20 @@ class TestFiles(unittest.TestCase):
                 with self.assertRaisesRegex(LookupError, r"no file #99"):
                     func(self.c, 99)
 
-    @mock.patch("sys.platform", "linux")
     def test_missing_xdg_open_is_refused(self):
         ids = self.index("a.pdf")
+        linux = mock.patch("sys.platform", "linux")  # from here on: a Windows path isn't a folder there
+        linux.start()
+        self.addCleanup(linux.stop)
         with mock.patch("pm.system.shutil.which", return_value=None):
             with self.assertRaisesRegex(ValueError, "xdg-open is not installed"):
                 open_file(self.c, ids["a.pdf"])
 
-    @mock.patch("sys.platform", "linux")
     def test_the_default_opener_starts_xdg_open_without_a_shell(self):
         ids = self.index("a.pdf")
+        linux = mock.patch("sys.platform", "linux")  # from here on: a Windows path isn't a folder there
+        linux.start()
+        self.addCleanup(linux.stop)
         target = str((self.root / "a.pdf").resolve())
         with mock.patch("pm.system.shutil.which", return_value="/usr/bin/xdg-open"):
             with mock.patch("pm.system.subprocess.Popen") as popen:
@@ -396,9 +408,11 @@ class TestFiles(unittest.TestCase):
         which.assert_called_once_with("open")
         self.assertEqual(popen.call_args.args, (["/usr/bin/open", target],))
 
-    @mock.patch("sys.platform", "linux")
     def test_a_failed_launch_is_a_value_error(self):
         ids = self.index("a.pdf")
+        linux = mock.patch("sys.platform", "linux")  # from here on: a Windows path isn't a folder there
+        linux.start()
+        self.addCleanup(linux.stop)
         for func in (open_file, reveal):
             with self.subTest(func=func.__name__):
                 with mock.patch("pm.system.shutil.which", return_value="/usr/bin/xdg-open"), \

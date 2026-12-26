@@ -1419,6 +1419,12 @@ def _daemon_state(conn, now: datetime) -> tuple[str, str]:
     return ("running" if timedelta(0) <= ago < timedelta(minutes=3) else "stopped"), seen.replace("T", " ")
 
 
+def _forget_daemon(conn, now: datetime, name: str) -> None:
+    """Stopped on purpose just now: its last tick shouldn't still read as running for minutes."""
+    if name == "pm-watch" and get_setting(conn, SEEN, ""):
+        set_setting(conn, SEEN, (now - timedelta(minutes=3)).isoformat(timespec="seconds"))
+
+
 def _service(conn, now: datetime, action: str, name: str) -> None:
     there = service.installed(name)
     if action == "install":
@@ -1432,12 +1438,15 @@ def _service(conn, now: datetime, action: str, name: str) -> None:
         print(f"{name} isn't installed: pm service install {name.removeprefix('pm-')}")
     elif action == "remove":
         service.uninstall(name)
+        _forget_daemon(conn, now, name)
         print(f"removed {name}")
     else:
         done_it = service.stop(name) if action == "stop" else service.start(name)  # start also restarts
         verb = {"start": "started", "restart": "restarted", "stop": "stopped"}[action]
         if not done_it:
             raise ValueError(f"couldn't {action} {name}")
+        if action == "stop":
+            _forget_daemon(conn, now, name)
         print(f"{verb} {name}")
 
 

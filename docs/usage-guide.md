@@ -1,7 +1,7 @@
 # pm usage guide
 
 This guide explains what each part of `pm` does, why it works the way it does, and how to fit it into
-your week. `README.md` is the short reference (every command and flag in a table); this guide is the
+your week. [reference.md](reference.md) is the short reference (every command and flag in a table); this guide is the
 long version. A full worked example is at the end ([A typical two days with pm](#a-typical-two-days-with-pm)).
 New to `pm`? Start with the [quick start](quick-start.md).
 
@@ -63,7 +63,8 @@ pm add --help                     # flags for one command
 Without installing, run `uv run pm <cmd>` from the project folder. The two `--install` commands
 (`pm watch --install`, `pm ui --install`) need the installed `pm`.
 
-`pm` runs on Linux and macOS. Step-by-step setup for each: [SETUP-linux.md](../SETUP-linux.md) and
+`pm` runs on Linux, macOS and Windows. Step-by-step setup for each: [SETUP-linux.md](../SETUP-linux.md),
+[SETUP-windows.md](../SETUP-windows.md) and
 [SETUP-mac.md](../SETUP-mac.md). On a Mac the background services are launchd agents instead of
 systemd units, nudges go through `osascript` and files open with `open`.
 
@@ -466,25 +467,20 @@ On the Review screen, before the answer is shown, `0`–`9` set the confidence (
 
 ### Running it as a service
 
-`pm ui --install` writes the same kind of systemd user unit as `pm watch --install`, running
-`pm ui --no-open`, and prints the line to start it:
-
 ```
 $ pm ui --install
-wrote ~/.config/systemd/user/pm-ui.service
-start it: systemctl --user daemon-reload && systemctl --user enable --now pm-ui
+wrote /home/you/.config/systemd/user/pm-ui.service
+started pm-ui
 ```
 
-It doesn't start the service itself. Logs: `journalctl --user -u pm-ui`.
+The app now runs in the background and starts again at every login. `pm service status` shows whether it runs, and
+`pm service stop ui`, `start`, `restart` and `remove` do what they say. The same commands work on macOS and Windows.
+Logs: `journalctl --user -u pm-ui` on Linux, `%LOCALAPPDATA%\prod-max\logs` on Windows; macOS keeps none.
 
-If **Open** or **Show in folder** does nothing when the app runs as the service, the service lacks
+If **Open** or **Show in folder** does nothing on Linux when the app runs as the service, the service lacks
 your desktop's display environment. Run
 `systemctl --user import-environment DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP` and restart the
 service (`systemctl --user restart pm-ui`); or run `pm ui` from a terminal, which always works.
-
-On macOS, `pm ui --install` writes the launchd agent
-`~/Library/LaunchAgents/dev.prod-max.pm-ui.plist` and prints `start it: launchctl load -w <path>`.
-Its output is not kept anywhere.
 
 ### Is it safe?
 
@@ -1087,7 +1083,7 @@ under Settings → Community plugins and restart the app. From then on the tutor
 After each turn the plugin asks `pm` to sync, so the session's answers show up within seconds.
 The plugin talks to `pm ui` on this machine; when `pm ui` isn't running, each tool says
 `pm isn't available right now` and the lesson carries on without it. If you use the plugin daily, run
-`pm ui` as a service: `pm ui --install` writes the unit and prints the `systemctl` line that starts it.
+`pm ui` as a service: `pm ui --install` starts it now and at every login.
 
 **Privacy.** Whatever these tools return is sent to the model provider LearnHarness is set up with,
 like everything else in the lesson: your topic's numbers, matching note snippets, and past-paper
@@ -1280,15 +1276,12 @@ The index is filled by the **daemon**:
 ```
 pm watch --once        # one pass now, prints what it did
 pm watch               # runs forever in the foreground
-pm watch --install     # writes a systemd user service, then:
-systemctl --user daemon-reload && systemctl --user enable --now pm-watch
-journalctl --user -u pm-watch   # its logs
+pm watch --install     # runs in the background, now and at every login
+pm service status      # is it running?
 ```
 
-On macOS, `pm watch --install` writes the launchd agent
-`~/Library/LaunchAgents/dev.prod-max.pm-watch.plist` and prints the `launchctl load -w …` line that
-starts it. launchd keeps no log of it; to watch what it does, unload the agent and run `pm watch` in a
-terminal.
+Its log is in `journalctl --user -u pm-watch` on Linux and in `%LOCALAPPDATA%\prod-max\logs` on Windows. macOS keeps
+none: to watch what it does there, run `pm service stop watch` and then `pm watch` in a terminal.
 
 Every 10 seconds the daemon indexes up to 20 new or changed files (a file is picked up after it has been
 unchanged for 10s, so half-finished downloads are skipped). Every 5 minutes, with `notes_url` set, it
@@ -1404,14 +1397,8 @@ command lines. With `versus_url` set, it also carries the scoreboard from the la
 names and numbers). An item from a file outside `notes_dir` is shown as `item #12`. `pm` only reads the
 site's backup (for the study clock) and never writes to it.
 
-Credentials come from `~/.netrc`, which must be readable only by you:
-
-```
-machine your-site.pages.dev login USER password PASS
-```
-```
-chmod 600 ~/.netrc
-```
+`pm login https://your-site.pages.dev` asks for the site's user name and password, saves them in `~/.netrc` (readable
+only by you) and checks that the site takes them.
 
 ## Versus: studying against friends
 
@@ -1427,15 +1414,16 @@ Someone runs the hub (their notes site) and gives you its address and a login. T
 pm set versus_url https://the-hub.pages.dev
 ```
 
-and add the login to `~/.netrc`, on its own line (your own notes site, if you have one, keeps its line):
+and save the login (your own notes site, if you have one, keeps its own):
 
 ```
-machine the-hub.pages.dev login sam password PASS
+pm login https://the-hub.pages.dev
 ```
 
 The login's user name (`sam`) is your name on the board. You don't need a notes site of your own. The
 setup guides have the steps for joining and for hosting:
-[SETUP-linux.md](../SETUP-linux.md#11-join-a-scoreboard), [SETUP-mac.md](../SETUP-mac.md#11-join-a-scoreboard).
+[SETUP-linux.md](../SETUP-linux.md#11-join-a-scoreboard), [SETUP-mac.md](../SETUP-mac.md#11-join-a-scoreboard),
+[SETUP-windows.md](../SETUP-windows.md#11-join-a-scoreboard).
 
 ### Reading the board
 
@@ -1514,8 +1502,8 @@ no change to play; updating it only adds that box.
 - **My friend's day is missing from the wins.** It isn't final until their `pm` syncs after their
   midnight, so a laptop that stayed shut holds the day open. The app shows when each friend last synced.
 - **The sync fails.** The daemon logs `versus failed: …` and tries again an hour later; `pm versus --sync`
-  prints the same reason as an error. `HTTP 401 (check ~/.netrc)` means the login line is missing or
-  wrong for that host.
+  prints the same reason as an error. `HTTP 401` means the saved login is wrong
+  for that site: run `pm login` with its address.
 - **A new friend joined and the tally changed.** The tally counts from the first day every player had
   started, so a new player moves that day for everyone.
 - **Days are local.** Each `pm` counts days in its own time zone.
@@ -1577,11 +1565,8 @@ What you can take back:
 What you can't: a review grade once given, and time once logged. Both feed what `pm` learns about
 you, so there is no edit for them; the next reviews and tasks even a slip out.
 
-To stop the background parts: `systemctl --user disable --now pm-watch` (and `pm-ui`), and delete
-`~/.config/systemd/user/pm-watch.service` to remove the unit. On macOS: `launchctl unload -w` with
-the agent's path (`~/Library/LaunchAgents/dev.prod-max.pm-watch.plist`, and `pm-ui`), then delete the
-file. Model jobs are off while
-`agent_daily_calls` is `0`, and no model is called at all while `llm_cmd` is empty.
+To stop the background parts: `pm service stop`, or `pm service remove` so they don't start at login either. Model jobs are
+off while `agent_daily_calls` is `0`, and no model is called at all while `llm_cmd` is empty.
 
 ## Trying things safely
 
@@ -1784,4 +1769,4 @@ Weekly: check `pm bias` (are estimates getting better?), `pm study calib` (overc
 | `give a unit: 90m or 90h` | Durations need `m` or `h`. |
 | The daemon log says `tick failed: …` | One file or reply upset it; it carries on and tries its hourly work again in an hour. The line names the cause. |
 | An app screen says "Couldn't load this screen" | Press **Try again**; if `pm ui` was restarted, reload the page. |
-| `stats --push` fails | `notes_url` must be `https://`, and `~/.netrc` must exist with `chmod 600`. |
+| `stats --push` fails | `notes_url` must be `https://`, and the login must be saved: `pm login`. |
