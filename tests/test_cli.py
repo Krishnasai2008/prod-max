@@ -18,7 +18,7 @@ class TestCli(CliCase):
 
     def test_full_loop(self):
         self.assertEqual(self.pm("add", "OS lab 3", "--est", "4h", "--due", "+3", "--kind", "lab",
-                                 "--first", "open lab3.pdf"), (0, "added #1\n"))
+                                 "--first", "open lab3.pdf"), (0, "added #1, due Thu 2026-11-12\n"))
         code, out = self.pm("start", "1")
         self.assertIn("first step: open lab3.pdf", out)
         self.assertEqual(self.pm("stop", "bug in fork()", now="2026-11-09T10:45:00"), (0, "stopped #1 after 45m\n"))

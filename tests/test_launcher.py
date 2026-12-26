@@ -7,6 +7,8 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from unittest import mock
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from pm import accuracy, api, client, demo, launcher, web
 from pm.db import connect, default_path
@@ -86,6 +88,31 @@ class TestStart(unittest.TestCase):
     def test_it_gives_up(self):
         with mock.patch("pm.client.time.monotonic", side_effect=[0, 99]), self.assertRaisesRegex(ValueError, "didn't start"):
             self.start([False, False])
+
+
+class TestStop(CliCase):
+    def test_the_app_can_be_asked_to_stop(self):
+        port = demo.free_port()
+        app = threading.Thread(target=web.serve, args=(default_path(), port, datetime.now), daemon=True)
+        app.start()
+        url = f"http://127.0.0.1:{port}"
+        self.assertTrue(client.wait(url))
+        with self.assertRaises(HTTPError) as refused:
+            urlopen(Request(f"{url}/api/quit", data=b"{}", headers={"Content-Type": "application/json"}), timeout=5)
+        refused.exception.close()
+        self.assertEqual(refused.exception.code, 401)
+        self.assertIn("the app is stopped", self.pm("app", "--stop", "--port", str(port))[1])
+        app.join(10)
+        self.assertFalse(app.is_alive())
+        self.assertIn("isn't running", self.pm("app", "--stop", "--port", str(port))[1])
+
+    def test_the_service_commands_reach_an_app_that_was_only_opened(self):
+        with mock.patch("pm.service.installed", return_value=False), mock.patch("pm.cli.app._ping", return_value=True), \
+                mock.patch("pm.launcher.stop") as stop, mock.patch("pm.launcher.start") as start:
+            self.assertIn("restarted the app", self.pm("service", "restart", "ui")[1])
+            start.assert_called_once()
+            self.assertIn("stopped the app", self.pm("service", "stop", "ui")[1])
+            self.assertEqual((stop.call_count, start.call_count), (2, 1))
 
 
 class TestDemo(CliCase):

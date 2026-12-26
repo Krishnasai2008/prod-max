@@ -38,10 +38,12 @@ def _agent_file(name: str) -> Path:
 
 
 def _pm() -> str:
-    pm = shutil.which("pm")
-    if pm is None:
-        raise ValueError("install pm first: uv tool install --editable .")
-    return pm
+    if pm := shutil.which("pm"):
+        return pm
+    for path in (Path.home() / ".local/bin/pm", Path(sys.executable).with_name("pm")):  # a terminal from before the install
+        if path.is_file():
+            return str(path)
+    raise ValueError("can't find the pm program: open a new terminal and try again")
 
 
 # --- Windows ---------------------------------------------------------------------------------------

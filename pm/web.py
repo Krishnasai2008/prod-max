@@ -20,9 +20,9 @@ from urllib.parse import parse_qs, urlsplit
 from pm import key as keys
 from pm import demo, qr, uploads
 from pm.api import Raw, handle
+from pm.client import PORT  # noqa: F401  (known here to the rest)
 from pm.db import connect, get_setting, set_setting
 
-PORT = 8321
 PHONE_EVERY = 15  # seconds between looks at the phone setting and the network
 UI = Path(__file__).parent / "ui"
 
@@ -32,11 +32,11 @@ CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/mathj
        "img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
 MAX_BODY = 65536
 COOKIE_DAYS = 400  # the longest browsers keep one
-LOCKED = "this browser isn't connected to pm yet: run pm ui in a terminal"
+LOCKED = "this browser isn't connected to pm yet: open pm from your applications, or run pm app in a terminal"
 LOCKED_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>pm</title>
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/ui/app.css"></head><body><main id="screen"><div class="card"><h1>Connect this browser</h1>
-<p>In a terminal, run</p><p><code>pm ui</code></p>
+<p>In a terminal, run</p><p><code>pm app</code></p><p>or open <b>pm</b> from your applications, if you put its icon there.</p>
 <p class="muted">It opens this page again, signed in, and this browser stays connected. Other accounts on this computer can't
 get in.</p></div></main></body></html>""".encode()
 LOCKED_PHONE = re.sub(rb"<p>In a terminal.*</div>", b"<p>Scan a new code: on the computer, open Settings in pm, or run</p>"
@@ -81,7 +81,7 @@ _ID = r"/\d+"
 _PHONE = {
     "GET": re.compile(r"/api/(?:ping|state|finished|risk|accuracy|week|stats|study|lh|exam|versus|(?:review|spot)/next|practice(?:/next)?"
                       rf"|bugs(?:{_ID})?|tasks{_ID}/time|items{_ID}/(?:excerpt|page\.png)|questions{_ID}/page\.png|mocks{_ID})"),
-    "POST": re.compile(rf"/api/(?:tasks(?:{_ID}/(?:edit|start|log|done|drop|reopen))?|sessions{_ID}(?:/drop)?|stop|energy|cards|notices/clear|guide/close"
+    "POST": re.compile(rf"/api/(?:tasks(?:{_ID}/(?:edit|start|log|done|took|drop|reopen))?|sessions{_ID}(?:/drop)?|stop|energy|cards|notices/clear|guide/close"
                        rf"|items{_ID}/(?:review|suspend)|spots{_ID}/answer|practice/answer|topics(?:{_ID}/edit)?"
                        rf"|mocks(?:{_ID}/(?:start|finish|retry|items{_ID}(?:/mark)?))?)"),
 }
@@ -172,6 +172,9 @@ def make_server(db_path: str | Path, port: int, now: Callable[[], datetime], key
                     self._send(200, {"code": server.links.new()}, path)
                 elif (method, path) == ("POST", "/api/phone"):
                     self._phone(path)
+                elif (method, path) == ("POST", "/api/quit"):
+                    self._send(200, {}, path)
+                    threading.Thread(target=self.server.shutdown, daemon=True).start()  # it waits for the loop this runs under
                 elif (method, path) == ("POST", "/api/demo"):
                     self._demo(path)
                 elif upload:

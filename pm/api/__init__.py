@@ -17,7 +17,9 @@ from pm.api.study import (
     _card_add, _deck_add, _deck_read, _excerpt, _items_add, _outline, _page, _review, _review_next, _spot_answer, _spot_make,
     _spot_next, _study, _suspend, _topic_add, _topic_edit, _topic_file,
 )
-from pm.api.tasks import _add, _done, _edit, _finished, _link_json, _log, _start, _stop, _time, _time_set
+from pm.api.tasks import (
+    _add, _done, _edit, _finished, _link_json, _log, _start, _stop, _time, _time_set, _took, _untimed,
+)
 from pm.api.learn import CHAT_ID, _chat, _lh, _lh_map, _lh_opening, _lh_state, _topic_query, _tutor, _tutor_questions, _tutor_search
 from pm.api.work import _bug, _bug_tags, _bugs, _files, _versus, _versus_sync
 from pm.db import DEFAULTS, extras, get_setting, put_setting, set_setting
@@ -95,6 +97,7 @@ def state(conn, now: datetime) -> dict:
             "lh": _lh_state(conn, now),
             "tutor": _tutor(conn, now),
             "guide": _guide(conn),
+            "untimed": _untimed(conn, now),
             "notices": feeds.notices(conn),
             "calendar_new": len(feeds.waiting(conn, now.date())),
             "demo": get_setting(conn, "demo", "") == "on",
@@ -382,6 +385,8 @@ def handle(conn, method: str, path: str, query: dict[str, str], body: dict,
                 return 200, {}
             case ("POST", ["api", "tasks", task_id, "done"]):
                 return 200, _done(conn, _task_id(task_id), now)
+            case ("POST", ["api", "tasks", task_id, "took"]):
+                return 200, _took(conn, _task_id(task_id), body, now)
             case ("GET", ["api", "tasks", task_id, "time"]):
                 return 200, _time(conn, _task_id(task_id), now)
             case ("POST", ["api", "sessions", session_id]):

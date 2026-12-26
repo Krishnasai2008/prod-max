@@ -1,6 +1,7 @@
 import math
 import os
 import sqlite3
+from difflib import get_close_matches
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -17,7 +18,7 @@ CREATE TABLE IF NOT EXISTS days_off(day TEXT PRIMARY KEY, hours REAL NOT NULL DE
 CREATE TABLE IF NOT EXISTS calendar_seen(uid TEXT PRIMARY KEY, seen TEXT NOT NULL, task_id INTEGER, day TEXT);
 CREATE TABLE IF NOT EXISTS calendars(
   id INTEGER PRIMARY KEY, source TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
-  est_min INTEGER CHECK(est_min > 0), checked TEXT, error TEXT);
+  est_min INTEGER CHECK(est_min > 0), checked TEXT, error TEXT, failed TEXT);
 CREATE TABLE IF NOT EXISTS calendar_new(
   uid TEXT PRIMARY KEY, calendar_id INTEGER NOT NULL REFERENCES calendars(id), title TEXT NOT NULL,
   first TEXT NOT NULL, last TEXT NOT NULL, all_day INTEGER NOT NULL, course TEXT);
@@ -180,7 +181,7 @@ def _view(conn: sqlite3.Connection, name: str, sql: str) -> None:
         conn.commit()
 
 
-VERSION = 18
+VERSION = 19
 SEEN = "watch_seen"  # internal: when the daemon last ticked (pm doctor reads it)
 
 
@@ -227,6 +228,7 @@ def connect(path: str | Path) -> sqlite3.Connection:
     _add_column(conn, "tasks", "repeat", "TEXT")  # tasks.REPEATS: finishing it adds the next one
     _add_column(conn, "tasks", "next_id", "INTEGER")  # the one that finishing it added
     _add_column(conn, "calendar_seen", "task_id", "INTEGER")  # the task made from the event, so it can follow it
+    _add_column(conn, "calendars", "failed", "TEXT")  # since when it can't be read
     _add_column(conn, "calendar_seen", "day", "TEXT")  # the due date the calendar had then
     _view(conn, "evidence_v", EVIDENCE_VIEW)
     if old < 9:  # items from before phase 11 get their files tracked, sections still unknown
@@ -304,11 +306,16 @@ def _course_codes(value: str) -> None:
             raise ValueError("course_codes must be name=CODE pairs separated by ;")
 
 
+def unknown_setting(key: str) -> str:
+    near = [k for k in DEFAULTS if key and key.lower().replace("-", "_") in k] or get_close_matches(key, DEFAULTS, 1, 0.7)
+    return f"there is no setting {key!r}" + (f": did you mean {' or '.join(near[:3])}?" if near else "") + " (pm set lists them all)"
+
+
 def put_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
     if not isinstance(key, str) or not isinstance(value, str):
         raise ValueError("setting key and value must be text")
     if key not in DEFAULTS:
-        raise ValueError(f"unknown setting {key!r} (known: {', '.join(DEFAULTS)})")
+        raise ValueError(unknown_setting(key))
     if key == "hours_per_day":
         try:
             hours = float(value)

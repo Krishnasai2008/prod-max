@@ -251,7 +251,7 @@ class TestEveryday(CliCase):
     def test_weekday_and_past_due_dates(self):
         self.pm("add", "lab", "--est", "1h", "--due", "fri")
         self.assertEqual(self.pm("add", "old", "--est", "1h", "--due", "2026-11-01")[1],
-                         "added #2\nnote: 2026-11-01 is already past\n")
+                         "added #2, due Sun 2026-11-01\nnote: 2026-11-01 is already past\n")
         self.assertIn("due 2026-11-13", self.pm("ls")[1])
 
     def test_set_shows_the_settings(self):

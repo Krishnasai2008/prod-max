@@ -8,6 +8,8 @@ from urllib.request import Request, urlopen
 from pm import key as keys
 from pm.db import default_path
 
+PORT = 8321
+
 
 def ping(url: str) -> bool:
     try:
@@ -45,6 +47,16 @@ def wait(url: str, seconds: float = 15) -> bool:
     """Whether the app answers there within that time."""
     until = time.monotonic() + seconds
     while not ping(url):
+        if time.monotonic() > until:
+            return False
+        time.sleep(0.2)
+    return True
+
+
+def gone(url: str, seconds: float = 10) -> bool:
+    """Whether the app there stops answering within that time."""
+    until = time.monotonic() + seconds
+    while ping(url):
         if time.monotonic() > until:
             return False
         time.sleep(0.2)

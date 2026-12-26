@@ -18,7 +18,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _task_args(sub) -> None:
     a = sub.add_parser("add", help="add a task")
-    a.add_argument("title")
+    a.add_argument("title", nargs="+", help="what it is; it may end with the estimate: pm add read chapter 1 90m")
     a.add_argument("--est", type=_duration, help="estimate: 90m, 4h, 1h30m (left out: pm asks)")
     a.add_argument("--due", type=_due, help="2026-12-31, 31 dec, +3 days, tomorrow, or a weekday like fri")
     a.add_argument("--repeat", choices=REPEATS, help="finishing it adds the next one")
@@ -49,7 +49,7 @@ def _task_args(sub) -> None:
     choose.add_argument("--rm", type=_positive, metavar="N", help="remove link number N")
     sub.add_parser("drop", help="drop a task").add_argument("id", type=int)
     stt = sub.add_parser("start", help="start the timer on a task")
-    stt.add_argument("id", type=int)
+    stt.add_argument("id", type=int, nargs="?", help="left out: the first one in today's plan")
     stt.add_argument("--no-open", action="store_true", help="don't open the task's links")
     s = sub.add_parser("stop", help="stop the timer")
     s.add_argument("note", nargs="?", help="where you left off")
@@ -63,7 +63,9 @@ def _task_args(sub) -> None:
     fix = tm.add_mutually_exclusive_group()
     fix.add_argument("--set", nargs=2, metavar=("N", "LENGTH"), help="session N was really this long, like --set 2 1h30m")
     fix.add_argument("--rm", type=_positive, metavar="N", help="remove session N")
-    sub.add_parser("done", help="finish a task").add_argument("id", type=int)
+    fin = sub.add_parser("done", help="finish a task")
+    fin.add_argument("id", type=int, nargs="?", help="left out: the one the timer runs on")
+    fin.add_argument("--took", type=_duration, help="how long it took, when you didn't use the timer")
     sub.add_parser("ls", help="open tasks").add_argument("--done", action="store_true",
                                                          help="the last 20 finished or dropped tasks")
     sub.add_parser("reopen", help="undo done or drop").add_argument("id", type=int)
@@ -200,6 +202,7 @@ def _app_args(sub) -> None:
     ap.add_argument("--port", type=_port, default=PORT, help="the port it listens on (default 8321)")
     icon = ap.add_mutually_exclusive_group()
     icon.add_argument("--add", action="store_true", help="put an icon for it in your applications")
+    icon.add_argument("--stop", action="store_true", help="stop the app")
     icon.add_argument("--remove", action="store_true", help="take that icon away")
     de = sub.add_parser("demo", help="look around in an example term; your own data stays out of it")
     de.add_argument("--port", type=_port, help="port to listen on (default: a free one)")

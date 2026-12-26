@@ -1221,3 +1221,5 @@ details.card[open] > summary {
 .week-bar i { display: block; width: 100%; background: var(--c-accent); border-radius: 4px 4px 0 0; }
 .week-list + h3, .row + h3, form + h3, .week-list + .row { margin-top: 1rem; }
 .field > small { display: block; margin-top: .25rem; }
+#more summary { white-space: nowrap; }
+.week label { text-transform: capitalize; display: inline-flex; align-items: center; gap: .35rem; }

@@ -6,8 +6,8 @@ from pm import system
 from pm.api.common import _int, _text, _title
 from pm.links import open_links
 from pm.tasks import (
-    LONG_SESSION_MIN, add_task, done, doubtful_tasks, edit_task, finished_tasks, get_task, last_session, log_time, next_of,
-    sessions, set_session, start, stop,
+    LONG_SESSION_MIN, add_task, done, doubtful_tasks, edit_task, finished_tasks, forget_untimed, get_task, last_session, log_time, next_of,
+    sessions, set_session, start, stop, took, untimed,
 )
 from pm.units import parse_due, parse_duration
 
@@ -93,6 +93,20 @@ def _stop(conn, body: dict, now: datetime) -> dict:
     task, mins = result
     return {"task_id": task.id, "minutes": mins,
             "long": mins > LONG_SESSION_MIN and "as" not in body}
+
+
+def _took(conn, task_id: int, body: dict, now: datetime) -> dict:
+    """How long a finished task took; without "took" the person doesn't know, and isn't asked again."""
+    if said := _text(body, "took"):
+        took(conn, task_id, parse_duration(said), now)
+    else:
+        forget_untimed(conn, task_id, now)
+    return {}
+
+
+def _untimed(conn, now: datetime) -> dict | None:
+    task = untimed(conn, now)
+    return {"id": task.id, "title": task.title, "est_min": task.est_min} if task else None
 
 
 def _done(conn, task_id: int, now: datetime) -> dict:

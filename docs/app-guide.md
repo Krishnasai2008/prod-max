@@ -47,6 +47,7 @@ It opens the page in your browser and runs until you press Ctrl-C in that termin
 |---|---|
 | `pm app` | opens the page, starting the app in the background when it isn't running |
 | `pm app --add` | puts an icon for that in your applications menu (`--remove` takes it away) |
+| `pm app --stop` | stops the app, however it was started |
 | `pm ui` | starts the app in this terminal and opens the page |
 | `pm ui --no-open` | starts it without opening the page |
 | `pm ui --port 8322` | uses another port (1024 to 65535) |
@@ -126,6 +127,9 @@ The screen to keep open while you work.
 **The first time**, before you have any task or topic, it asks how many focused hours you get in a day, when you work
 best, and for your first task. Press **Plan my day** and it turns into the screen below. **Look around in an
 example** opens a made-up term in a new tab; it has nothing to do with your own data.
+
+**Roughly how long did it take?** appears after you finish a task without the timer. One click on a length is enough: this is what
+`pm` learns from. **I don't know** is a fine answer too.
 
 **First steps** stays at the top until three tasks are finished or you close it. **News** says what changed by itself, like a
 deadline that moved in a calendar you follow. From top to bottom:

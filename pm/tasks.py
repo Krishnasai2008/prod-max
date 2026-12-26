@@ -3,8 +3,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from pm import repeat as rhythm
+from pm.db import get_setting, set_setting
 
 LONG_SESSION_MIN = 360  # a timer that ran longer was probably forgotten: ask, and don't learn from it until told
+UNTIMED = timedelta(days=3)  # a finished task without time is asked about for so long
+UNTIMED_SEEN = "untimed_seen"  # internal: when the last one was finished that nobody could say it of
 
 
 @dataclass
@@ -259,6 +262,34 @@ def done(conn, task_id: int, now: datetime) -> Task:
     if task.repeat and task.due:
         _add_next(conn, task, now)
     return get_task(conn, task_id, now)
+
+
+def took(conn, task_id: int, minutes: int, now: datetime) -> Task:
+    """How long a finished task took, roughly, when nothing was logged on it: that is what pm learns from."""
+    task = get_task(conn, task_id, now)
+    if not task.done_at or task.dropped:
+        raise ValueError(f"#{task_id} isn't finished")
+    if task.logged_min:
+        raise ValueError(f"#{task_id} has time on it already: pm time {task_id} corrects it")
+    conn.execute("INSERT INTO sessions(task_id, start, end, logged) VALUES(?,?,?,1)",
+                 (task_id, _ts(task.done_at - timedelta(minutes=minutes)), _ts(task.done_at)))
+    conn.commit()
+    return get_task(conn, task_id, now)
+
+
+def untimed(conn, now: datetime) -> Task | None:
+    """The task finished in the last days that nothing was logged on, if there is one and nobody said they don't know."""
+    since = max(_ts(now - UNTIMED), get_setting(conn, UNTIMED_SEEN, ""))
+    for row in conn.execute("SELECT * FROM tasks WHERE done_at > ? AND dropped=0 ORDER BY done_at, id", (since,)):
+        if not (task := _task(conn, row, now)).logged_min:
+            return task
+    return None
+
+
+def forget_untimed(conn, task_id: int, now: datetime) -> None:
+    """Don't ask about this one, or those before it, again."""
+    if done_at := get_task(conn, task_id, now).done_at:
+        set_setting(conn, UNTIMED_SEEN, max(_ts(done_at), get_setting(conn, UNTIMED_SEEN, "")))
 
 
 def _add_next(conn, task: Task, now: datetime) -> None:

@@ -40,7 +40,7 @@ pm set peak 09-12           # when your brain works best
 
 ```
 $ pm add "Maths problem set 3" --est 2h --due +3 --course maths --kind pset --first "read question 1"
-added #1
+added #1, due Mon 2026-11-16
 ```
 
 - `--est` is your honest guess and always carries a unit: `90m`, `2h`, `1h30m`. Don't pad it.
@@ -69,7 +69,7 @@ done #1: 1h50m logged, estimated 2h
   the next time you start.
 - `done` is what teaches `pm`: it compares the logged time with your estimate.
 - Left the timer running? `pm stop --as 45m` stops it and records 45 minutes instead. Worked without
-  a timer? `pm log 1 1h` adds the time afterwards.
+  a timer? `pm log 1 1h` adds the time, and `pm done 1` asks for it when there is none.
 - Gave up on a task? `pm drop 1`. Marked the wrong one? `pm reopen 1`.
 
 ## 5. Ask pm what to do
@@ -78,7 +78,7 @@ Task 1 is finished, so add the next one first:
 
 ```
 $ pm add "Physics lab report" --est 2h --due +7 --course physics --kind lab
-added #2
+added #2, due Fri 2026-11-20
 
 $ pm today
 Deep work (peak 09-12):

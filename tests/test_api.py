@@ -54,7 +54,7 @@ class TestApi(ApiCase):
         self.assertEqual(set(body), {"now", "fresh", "running", "tasks", "today", "crunch",
                                      "reviews_due", "new_per_day", "courses", "kinds",
                                      "llm", "spots", "exam", "lh", "tutor", "learning", "extras",
-                                     "guide", "notices", "calendar_new", "demo"})
+                                     "guide", "notices", "untimed", "calendar_new", "demo"})
         self.assertEqual(body["now"], "2026-11-09T10:00:00")
         self.assertIsNone(body["running"])
         self.assertEqual(body["tasks"], [])
@@ -675,7 +675,7 @@ class TestSettings(ApiCase):
             ({"key": [], "value": "10-13"}, "setting key and value must be text"),
             ({"key": "peak"}, "setting key and value must be text"),
             ({}, "setting key and value must be text"),
-            ({"key": "nope", "value": "1"}, "unknown setting 'nope'"),
+            ({"key": "nope", "value": "1"}, "there is no setting 'nope'"),
             ({"key": "hours_per_day", "value": "abc"},
              "hours_per_day must be between 0.1 and 16"),
             ({"key": "hours_per_day", "value": "nan"},

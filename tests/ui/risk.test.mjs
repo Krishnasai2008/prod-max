@@ -297,6 +297,6 @@ test("the forecasts are held against what happened", () => {
     bins: [{ lo: 0, hi: 20, n: 9, said: 0.1, slipped: 0.11 }], guesses: 1, yours: 0.4, pms: 0.13 });
   assert.ok(out.includes("Of 12 deadlines, pm expected 2.4 to slip."));
   assert.ok(out.includes("That &lt;fits&gt;"));
-  assert.ok(out.includes("<td>0–20% late</td><td>9</td><td>10%</td><td>11%</td>"));
+  assert.ok(out.includes('<td data-label="pm said">0–20% late</td><td data-label="tasks">9</td><td data-label="on average">10%</td><td data-label="slipped">11%</td>'));
   assert.ok(out.includes("last 1 finished task)"));
 });

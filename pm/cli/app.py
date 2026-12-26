@@ -10,10 +10,10 @@ from pathlib import Path
 
 from urllib.request import urlopen
 
-from pm import accuracy, copies, demo, launcher, lh, login as sites, qr, service, system, tools
+from pm import accuracy, copies, demo, feeds, launcher, lh, login as sites, qr, service, system, tools
 from pm.client import link as _link, ping as _ping, post as _post
 from pm.cli.common import _full, _netrc_path, _now, _version
-from pm.db import SEEN, backup, default_path, extras, get_setting, put_setting, set_setting, settings
+from pm.db import SEEN, backup, default_path, extras, get_setting, put_setting, set_setting, settings, unknown_setting
 from pm.files import roots as watch_roots
 from pm.llm import command as llm_command
 from pm.setup import Setup, Stopped, interactive
@@ -67,6 +67,8 @@ def _show(link: str, no_open: bool = False) -> None:
 def _app_cmd(args, conn, now: datetime) -> int | None:
     if args.add:
         print(f"pm is in your applications now ({launcher.add()})")
+    elif args.stop:
+        print("the app is stopped" if launcher.stop(args.port) else "the app isn't running")
     elif args.remove:
         print("the icon is gone" if launcher.remove() else "there was no icon")
     else:
@@ -92,7 +94,7 @@ def _doctor_cmd(args, conn, now: datetime) -> int | None:
 def _show_settings(args, conn, now: datetime) -> int | None:
     current = settings(conn)
     if args.key is not None and args.key not in current:
-        raise ValueError(f"unknown setting '{args.key}' (known: {', '.join(current)})")
+        raise ValueError(unknown_setting(args.key))
     for key, value in current.items():
         if args.key in (None, key):
             print(f"{key} = {value}")
@@ -224,6 +226,11 @@ def _service(conn, now: datetime, action: str, name: str) -> None:
         running = _ping(f"http://127.0.0.1:{PORT}") if name == "pm-ui" else _daemon_state(conn, now)[0] == "running"
         print(f"{name:<9} {'running' if running else 'not running'}, "
               + ("starts at login" if there else "doesn't start at login"))
+    elif not there and name == "pm-ui" and action in ("stop", "restart") and _ping(f"http://127.0.0.1:{PORT}"):
+        launcher.stop(PORT)  # started by pm app or in a terminal
+        if action == "restart":
+            launcher.start(PORT)
+        print(f"{'restarted' if action == 'restart' else 'stopped'} the app")
     elif not there:
         print(f"{name} isn't installed: pm service install {name.removeprefix('pm-')}")
     elif action == "remove":
@@ -285,6 +292,8 @@ def _doctor(conn, now: datetime) -> None:
     if repo := _public_notes(conn):
         print(f"            careful: your notes are in {repo}, which everyone can read on GitHub (notes-site/README.md says how to make it private)")
     print(f"learnharness  {lh.data_dir(conn) or 'not found (optional): pm set lh_dir FOLDER'}")
+    for feed in feeds.feeds(conn):
+        print(f"calendar    {feed['name']}: " + (f"{feed['error']}  (pm calendar)" if feed["error"] else f"last read {feed['checked'][:16].replace('T', ' ')}"))
     for tool in tools.tools():
         there = system.which(tool.name) is not None
         print(f"{'ok     ' if there else 'missing'}     {tool.name}: {tool.use}")

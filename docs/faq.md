@@ -13,7 +13,7 @@ To see it with a month of work in it first, `pm demo` opens an example.
 
 **Can I have an icon for it?** `pm app --add` puts one in your applications menu.
 
-**Must I track every minute?** No. A task finished with roughly the right time teaches it something. Forgot the timer?
+**Must I track every minute?** No. Finish a task without the timer and it asks roughly how long it took; one click is enough. A task finished with roughly the right time teaches it something. Forgot the timer?
 `pm log 3 1h` adds time, and **More** on a task (or `pm time 3`) corrects it.
 
 **Why does it think everything takes longer than I say?** Until you finish 3 tasks it assumes what is true of most people:

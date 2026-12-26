@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { esc } from "../../pm/ui/lib.js";
-import { html, actions, input, load, showTime, timeList, sayDone } from "../../pm/ui/tasks.js";
+import { html, actions, input, load, showTime, timeList, sayDone, tookCard } from "../../pm/ui/tasks.js";
 import { STATE } from "./fixture.mjs";
 
 const FINISHED = [
@@ -314,4 +314,15 @@ test("a repeating task says so, and Done says when the next one is due", () => {
   const toasts = [];
   sayDone({ minutes: 30, long: false, next: "2026-11-17" }, 1, { toast: (...args) => toasts.push(args) });
   assert.deepEqual(toasts, [["#1 done; the next one is due 2026-11-17", { label: "Undo", act: "reopen", id: "1" }]]);
+});
+
+test("a task finished without the timer is asked about", async () => {
+  assert.equal(tookCard({ untimed: null }), "");
+  const out = tookCard({ untimed: { id: 7, title: "Lab <1>", est_min: 60 } });
+  for (const text of ["Lab &lt;1&gt;", 'data-took="1h"', 'data-took="1h30m"', 'data-took="2h"', 'data-took=""']) assert.ok(out.includes(text), text);
+  const calls = [];
+  const ctx = { api: async (...args) => calls.push(args), toast: () => {} };
+  await actions.took({ id: "7", took: " 45m " }, ctx);
+  await actions.took({ id: "7", took: "" }, ctx);
+  assert.deepEqual(calls, [["POST", "/api/tasks/7/took", { took: "45m" }], ["POST", "/api/tasks/7/took", {}]]);
 });

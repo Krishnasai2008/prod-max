@@ -107,7 +107,7 @@ first step.
 
 ```
 pm add "OS lab 4: shell" --est 3h --due +4 --course os --kind lab --first "read the handout"
-added #1
+added #1, due Fri 2026-11-13
 ```
 
 - `--est`: your honest guess; leave it out and `pm` asks. Don't pad it: `pm` corrects it for you, and padding hides
@@ -209,6 +209,9 @@ teach `pm` a false ratio.
 Finished the wrong one? `pm ls --done` lists the last 20 finished or dropped tasks with their
 numbers, and `pm reopen N` opens one again with its logged time. Plain `pm` with no command is the
 same as `pm today`.
+
+Didn't use the timer? Then `pm done` asks roughly how long it took, and so does the app. A rough answer teaches it far more than none;
+Enter (or **I don't know**) leaves the task out. `pm done 3 --took 2h` says it in one go, also when the task is finished already.
 
 ### Changing or dropping a task
 
@@ -1534,10 +1537,10 @@ $ pm set hours_per_day 5
 hours_per_day = 5
 
 $ pm add "OS lab 4: shell" --est 3h --due +4 --course os --kind lab --first "read the handout"
-added #1
+added #1, due Fri 2026-11-13
 
 $ pm add "DBMS pset 2" --est 2h --due +6 --course dbms --kind pset
-added #2
+added #2, due Sun 2026-11-15
 
 $ pm add "email TA about regrade" --est 20m --shallow
 added #3

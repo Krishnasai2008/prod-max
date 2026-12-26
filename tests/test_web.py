@@ -226,7 +226,7 @@ class TestKey(ServerCase):
         self.assertEqual(self.request("GET", "/ui/app.css")[0], 200)
         status, _, page = self.request("GET", "/")
         self.assertEqual(status, 401)
-        self.assertIn(b"pm ui", page)
+        self.assertIn(b"pm app", page)
 
     def test_a_wrong_key_or_cookie_is_refused(self):
         for headers in ({"Authorization": "Bearer nope"}, {"Authorization": self.key}, {"Authorization": "Bearer \xe9"},

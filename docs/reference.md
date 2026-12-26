@@ -16,21 +16,21 @@ covers the browser app.
 
 | Command | What it does |
 |---|---|
-| `pm add "title" --est 3h [--due D] [--course C] [--kind K] [--shallow] [--first "step"] [--repeat R]` | Adds a task. Without `--est`, it asks. `--repeat` is `daily`, `weekdays`, `weekly`, `fortnightly` or `monthly`, counted from the due date. `--kind` (lab, exam, pset, …) is the bucket your estimate bias is learned in (default `task`). `--shallow` marks low-focus work; the default is deep work. `--first` is a tiny first step that is shown when you start. Prints `added #N`, and a note when the due date is already past. |
-| `pm start N [--no-open]` | Starts the timer on task N, stopping any timer that's running (`stopped #2 after 40m`). Shows the first step and your last "where you left off" note, then opens the task's links (`opened 2 links`; a file that is gone prints `skipped: gone …`). `--no-open` lists them instead. |
+| `pm add "title" --est 3h [--due D] [--course C] [--kind K] [--shallow] [--first "step"] [--repeat R]` | Adds a task. The title needs no quotes and may end with the estimate (`pm add read chapter 1 90m`). Without one, it asks. `--repeat` is `daily`, `weekdays`, `weekly`, `fortnightly` or `monthly`, counted from the due date. `--kind` (lab, exam, pset, …) is the bucket your estimate bias is learned in (default `task`). `--shallow` marks low-focus work; the default is deep work. `--first` is a tiny first step that is shown when you start. Prints `added #N, due …`, and a note when the due date is already past. |
+| `pm start [N] [--no-open]` | Starts the timer on task N (without a number: the first one in today's plan), stopping any timer that's running (`stopped #2 after 40m`). Shows the first step and your last "where you left off" note, then opens the task's links (`opened 2 links`; a file that is gone prints `skipped: gone …`). `--no-open` lists them instead. |
 | `pm stop ["note"] [--as 45m] [--energy 1-5]` | Stops the timer. The note is where you left off, and `start` shows it next time. `--as` records a shorter length if you forgot to stop. `--energy` rates how alert you felt (1 drained … 5 sharp) and prints `energy N`. After a session longer than 6h you get a warning. Exits 1 if nothing is running. |
 | `pm link N [PATH \| URL]` | Links a file or an `http(s)` page to task N (`linked #N: ~/os/lab4.pdf`); `pm start` opens its links. A relative path is taken from where you are. Without a target it lists the links, numbered; `pm link N --rm 2` removes link 2. Only documents and images open, the same rule as Files; for any other file (a script, an HTML page) its folder opens instead. |
 | `pm log N 1h` | Logs time you've already worked, ending now. |
-| `pm done N` | Finishes the task and closes its timer. Prints logged vs. estimated time. Only finished tasks teach `pm` your bias. A repeating task adds its next one (`next: #5, due 2026-11-16`), with the same details and links. |
+| `pm done [N] [--took 2h]` | Finishes the task (without a number: the one the timer runs on) and closes its timer. When no time was logged it asks roughly how long it took, or takes it from `--took`, which also works afterwards. Prints logged vs. estimated time. Only finished tasks teach `pm` your bias. A repeating task adds its next one (`next: #5, due 2026-11-16`), with the same details and links. |
 | `pm edit N [--title T] [--est D] [--due D \| --no-due] [--course C] [--kind K] [--deep \| --shallow] [--first S] [--repeat R \| --no-repeat]` | Changes an open task and prints `edited #N`. `--course ""` and `--first ""` clear those fields; `--no-due` removes the due date. The estimate can change only while no time is logged. With nothing to change it prints `error: nothing to change`. Finished and dropped tasks can't be edited. |
 | `pm drop N` | Drops an open task without finishing it, stopping its timer if it's running. Prints `dropped #N`. A dropped task leaves `pm ls`, `pm today` and `pm risk`, and isn't counted in estimate bias or on-time history, but its logged time still counts as time worked. |
 | `pm ls` | Open tasks with kind/course, due date, estimate and time that was removed. `▶` marks the running one. |
 | `pm ls --done` | The last 20 finished or dropped tasks, newest first, with their numbers. |
 | `pm reopen N` | Undoes `pm done` or `pm drop`: the task is open again with its logged time (`reopened #N title`). The next one a repeating task added goes again, unless you worked on it. |
 | `pm undo` | `pm reopen` for the task you finished or dropped last. |
-| `pm calendar FILE\|URL` | Lists the events ahead in an `.ics` calendar, numbered. `--tasks 1,3 --est 2h` adds some as tasks, `--off 2` takes the days of others off, `--clear` leaves out the rest for good. |
+| `pm calendar FILE\|URL` | Lists the events ahead in an `.ics` calendar, numbered. `--tasks 1,3 --est 2h` adds some as tasks, `--off 2` takes the days of others off, `--clear` leaves out the rest for good. Of an event that repeats you see the next time; leaving it out leaves out all of them. |
 | `pm calendar URL --follow [--est 2h]` | Follows the calendar at that address: `pm watch` reads it every three hours. A task made from an event moves with it, unless you changed its due date. With `--est`, new events become tasks of that length; without it they wait. |
-| `pm calendar [--sync] [--unfollow N]` | The calendars you follow, and the events waiting (the numbers work with `--tasks` and `--off`). `--sync` reads them now. |
+| `pm calendar [--sync] [--unfollow N]` | The calendars you follow, and the events waiting (the numbers work with `--tasks` and `--off`). `--sync` reads them now. A calendar that can't be read for a day is mentioned on Today. |
 | `pm calendar --export FILE` | Writes your open deadlines to an `.ics` file for another calendar. |
 | `pm` | With no command: the same as `pm today`. |
 | `pm help [COMMAND]` | Every command, grouped, or the help of one. Common other words work too: `delete`, `list`, `finish`, `config`. |
@@ -54,7 +54,7 @@ covers the browser app.
 
 | Command | What it does |
 |---|---|
-| `pm app` | Opens the app, starting it in the background when it isn't running. `--add` puts an icon in your applications menu, `--remove` takes it away. |
+| `pm app` | Opens the app, starting it in the background when it isn't running. `--add` puts an icon in your applications menu, `--remove` takes it away. `--stop` stops the app. |
 | `pm demo` | Opens an example term in a database of its own, which is deleted when you press Ctrl-C, or after 15 minutes without use. |
 | `pm ui` | Starts the app on `http://127.0.0.1:8321` and opens it in your browser. Ctrl-C stops it. If it's already running there, it prints `pm ui is already running: http://127.0.0.1:8321`, opens the page and exits 0. |
 | `pm ui --port 8399 --no-open` | Starts it on another port (1024–65535) without opening a browser. If another program has the port: `error: port 8399 is in use; try pm ui --port 8400`. |

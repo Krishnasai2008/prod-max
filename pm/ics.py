@@ -1,5 +1,6 @@
 """Reading a calendar (.ics): what is coming up, to turn into tasks or days off."""
 import re
+from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -11,6 +12,7 @@ from zoneinfo import ZoneInfo
 MAX_BYTES = 20_000_000
 MAX_EVENTS = 300
 _STEP = {"DAILY": 1, "WEEKLY": 7}
+_WEEK = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
 
 
 @dataclass
@@ -21,6 +23,7 @@ class Event:
     last: date
     all_day: bool
     course: str | None = None
+    repeats: bool = False
 
 
 def read(source: str) -> str:
@@ -79,22 +82,53 @@ def _rule(text: str) -> dict[str, str]:
     return dict(part.split("=", 1) for part in text.upper().split(";") if "=" in part)
 
 
+def _in_month(year: int, month: int, day: int, by_day: str) -> date | None:
+    """That day of the month, or the one by_day names (2TU: the second Tuesday, -1FR: the last Friday); None when it has none."""
+    days = monthrange(year, month)[1]
+    if by_day:
+        nth, weekday = int(by_day[:-2]), _WEEK.index(by_day[-2:])
+        start = date(year, month, 1) if nth > 0 else date(year, month, days)
+        ahead = (weekday - start.weekday()) % 7 + 7 * (nth - 1) if nth > 0 else -((start.weekday() - weekday) % 7) + 7 * (nth + 1)
+        found = start + timedelta(days=ahead)
+        return found if found.month == month else None
+    return date(year, month, day) if day <= days else None
+
+
+def _monthly(first: date, rule: dict[str, str], today: date, every: int) -> date | None:
+    """The next day of a monthly or yearly event."""
+    by_day, by_date = rule.get("BYDAY", ""), rule.get("BYMONTHDAY", str(first.day))
+    if (by_day and not re.fullmatch(r"(?:[1-5]|-[1-5])(?:MO|TU|WE|TH|FR|SA|SU)", by_day)) or not re.fullmatch(r"[1-9]\d?", by_date):
+        return None  # a rule this doesn't know
+    start = first.year * 12 + first.month - 1
+    gone = max(0, (today.year * 12 + today.month - 1 - start) // every)
+    for n in range(gone, gone + 60):
+        if rule.get("COUNT", "").isdigit() and n >= int(rule["COUNT"]):
+            return None
+        year, month = divmod(start + n * every, 12)
+        day = _in_month(year, month + 1, int(by_date), by_day)
+        if day and day >= today:
+            return day
+    return None
+
+
 def _upcoming(first: date, rule: dict[str, str], today: date) -> date | None:
-    """The first day of a repeating event from today on; None when it is over. Unusual rules keep their first day."""
+    """The first day of a repeating event from today on; None when it is over, or repeats in a way this doesn't know."""
     if first >= today or not rule:
         return first
     until = None
     if match := re.match(r"\d{8}", rule.get("UNTIL", "")):
         until = datetime.strptime(match[0], "%Y%m%d").date()
     every = max(1, int(rule["INTERVAL"])) if rule.get("INTERVAL", "").isdigit() else 1
+    if rule.get("FREQ") in ("MONTHLY", "YEARLY"):
+        day = _monthly(first, rule, today, every * (12 if rule["FREQ"] == "YEARLY" else 1))
+        return None if day is None or (until and day > until) else day
     if rule.get("FREQ") not in _STEP:
         return None
     step = _STEP[rule["FREQ"]] * every
     days = [first]
     if rule["FREQ"] == "WEEKLY" and (names := rule.get("BYDAY")):
-        week = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
         monday = first - timedelta(days=first.weekday())
-        days = [monday + timedelta(days=week.index(n)) for n in names.split(",") if n in week] or [first]
+        days = [monday + timedelta(days=_WEEK.index(n)) for n in names.split(",") if n in _WEEK] or [first]
     found = []
     for day in days:
         times = max(0, -(-(today - day).days // step))
@@ -105,15 +139,14 @@ def _upcoming(first: date, rule: dict[str, str], today: date) -> date | None:
     return None if day is None or (until and day > until) else day
 
 
-def events(text: str, today: date, days: int = 400) -> list[Event]:
-    """What is still to come, the soonest first."""
-    lines = re.sub(r"\r?\n[ \t]", "", text).splitlines()
+def _entries(text: str) -> list[dict]:
+    """The events and to-dos in the file: {name: (parameters, value)}, and every EXDATE in a list."""
     found, entry, depth = [], None, 0
-    for line in lines:
+    for line in re.sub(r"\r?\n[ \t]", "", text).splitlines():
         name, _, value = line.partition(":")
         name = name.upper()
         if name == "BEGIN" and value.strip().upper() in ("VEVENT", "VTODO"):
-            entry, depth = {}, 0
+            entry, depth = {"EXDATE": []}, 0
         elif entry is None:
             continue
         elif name == "BEGIN":
@@ -121,46 +154,84 @@ def events(text: str, today: date, days: int = 400) -> list[Event]:
         elif name == "END" and depth:
             depth -= 1
         elif name == "END":
-            if event := _event(entry, today):
-                found.append(event)
+            found.append(entry)
             entry = None
         elif not depth:
             while line.count('"') and '"' in name and name.count('"') % 2:  # a colon inside a quoted parameter
                 more, _, value = value.partition(":")
                 name += ":" + more.upper()
             key, _, params = name.partition(";")
-            entry.setdefault(key, (params, value))
+            if key == "EXDATE":
+                entry[key] += [(params, part) for part in value.split(",")]
+            else:
+                entry.setdefault(key, (params, value))
+    return found
+
+
+def events(text: str, today: date, days: int = 400) -> list[Event]:
+    """What is still to come, the soonest first. Of something that repeats, that is the next time only."""
+    entries = _entries(text)
+    changed: dict[str, list] = {}  # single dates of a series that have an entry of their own
+    for entry in entries:
+        if "RECURRENCE-ID" in entry:
+            changed.setdefault(entry.get("UID", ("", ""))[1].strip(), []).append(entry["RECURRENCE-ID"])
+    begins: dict[str, date] = {}  # the first day of every series
+    found = []
+    for entry in sorted(entries, key=lambda e: "RECURRENCE-ID" in e):
+        if event := _event(entry, today, changed, begins):
+            found.append(event)
     end = today + timedelta(days=days)
     coming = {e.uid: e for e in reversed(found) if e.last >= today and e.first <= end}
     return sorted(coming.values(), key=lambda e: (e.first, e.title))[:MAX_EVENTS]
 
 
-def _event(entry: dict[str, tuple[str, str]], today: date) -> Event | None:
+def _event(entry: dict, today: date, changed: dict[str, list], begins: dict[str, date]) -> Event | None:
     title = " ".join(_unescape(entry.get("SUMMARY", ("", ""))[1]).split())[:200]
     start = entry.get("DUE") or entry.get("DTSTART")
-    if not title or start is None or entry.get("STATUS", ("", ""))[1].strip().upper() in ("CANCELLED", "COMPLETED"):
+    uid = entry.get("UID", ("", ""))[1].strip()
+    if start is None:
         return None
     try:
         begun, all_day = _when(*start)
         ended = _when(*entry["DTEND"])[0] if "DTEND" in entry else begun
         first = begun.date()
+        shift = timedelta(0)
         if all_day:
             last = max(first, ended.date() - timedelta(days=1))  # an all-day event ends the morning after
         else:
             last = max(first, ended.date())
             if begun.hour == begun.minute == 0 and ended <= begun:  # "due 00:00" means the night before
-                first = last = first - timedelta(days=1)
+                shift = timedelta(days=1)
+                first = last = first - shift
         length = last - first
-        moved = _upcoming(first, _rule(entry.get("RRULE", ("", ""))[1]), today)
+        rule = _rule(entry.get("RRULE", ("", ""))[1])
+        if "RECURRENCE-ID" in entry:
+            moved = first
+            planned = _when(*entry["RECURRENCE-ID"])[0].date() - shift
+            if planned != begins.get(uid):
+                uid += f"@{planned}"  # what that time of the series is called below
+        else:
+            begins.setdefault(uid, first)
+            skipped = {_when(*when)[0].date() - shift for when in [*entry["EXDATE"], *(changed.get(uid, []) if rule else [])]}
+            moved = _upcoming(first, rule, today)
+            while moved in skipped:
+                moved = _upcoming(first, rule, moved + timedelta(days=1)) if rule else None
+        until = moved + length if moved else None
     except (ValueError, OverflowError):
         return None
-    if moved is None:
+    if moved is None or not title or entry.get("STATUS", ("", ""))[1].strip().upper() in ("CANCELLED", "COMPLETED"):
         return None
-    uid = entry.get("UID", ("", ""))[1].strip() or f"{title}@{first}"
+    uid = uid or f"{title}@{first}"
     if moved != first:
         uid += f"@{moved}"
     course = _unescape(entry.get("CATEGORIES", ("", ""))[1]).split(",")[0].strip()[:60] or None
-    return Event(uid[:300], title, moved, moved + length, all_day, course)
+    return Event(uid[:300], title, moved, until, all_day, course, bool(rule) or "RECURRENCE-ID" in entry)
+
+
+def series(uid: str) -> str | None:
+    """What a repeating event is called as a whole, when uid is one of its later times."""
+    whole = re.sub(r"@\d{4}-\d\d-\d\d$", "", uid)
+    return whole if whole != uid else None
 
 
 def seen(conn) -> set[str]:

@@ -309,10 +309,35 @@ function finishedSection(finished, time) {
 
 let latest = {}; // what the live search redraws from
 
+/** A task finished without the timer: ask, since that is what pm learns from. */
+export function tookCard(state) {
+  const task = state.untimed;
+  if (!task) return "";
+  const quick = [1, 1.5, 2]
+    .map((times) => fmtMin(Math.round(task.est_min * times)))
+    .map((text) => `<button type="button" class="btn btn-small" data-act="took" data-id="${esc(task.id)}" data-took="${esc(text)}">${esc(text)}</button>`)
+    .join("");
+  return (
+    `<section class="card"><h2>Roughly how long did it take?</h2><p>${esc(task.title)}: no time was logged, and you guessed ${esc(fmtMin(task.est_min))}. ` +
+    `<span class="muted">This is what pm learns from.</span></p>` +
+    `<form class="row" data-act="took" data-id="${esc(task.id)}" data-draft>${quick}` +
+    `<label for="took-other">or</label><input id="took-other" name="took" class="short" placeholder="45m" autocomplete="off" required>` +
+    `<button type="submit" class="btn btn-small">Save</button>` +
+    `<button type="button" class="btn btn-small" data-act="took" data-id="${esc(task.id)}" data-took="">I don't know</button></form></section>`
+  );
+}
+
+/** Used by Today and Tasks. */
+export async function took({ id, took: length }, ctx) {
+  await ctx.api("POST", `/api/tasks/${id}/took`, length ? { took: String(length).trim() } : {});
+  if (length) ctx.toast?.("thanks, noted");
+}
+
 export function html(state, extra = {}) {
   latest = { state, time: extra.time ?? null };
   return (
     datalists(state) +
+    tookCard(state) +
     addForm() +
     openTasks(state, extra.time) +
     finishedSection(extra.finished ?? [], extra.time)
@@ -422,6 +447,8 @@ export const actions = {
     const answer = await ctx.api("POST", `/api/tasks/${data.id}/links/${data.link}/open`, undefined);
     if (answer?.skipped?.length) ctx.toast(answer.skipped[0]);
   },
+
+  took,
 
   async log(data, ctx) {
     await ctx.api("POST", `/api/tasks/${data.id}/log`, { duration: data.duration });

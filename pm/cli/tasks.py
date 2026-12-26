@@ -1,13 +1,15 @@
 """Tasks and the timer."""
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from pm.links import add_link, drop_link, get_link, links, open_links, short
+from pm.risk import day as risk_day, forecast
 from pm.setup import interactive
 from pm.tasks import (
     add_task, closed_tasks, done, drop_session, drop_task, edit_task, get_task, last_note, last_session, log_time, next_of,
-    open_tasks, reopen, running_session, sessions, set_session, start, stop,
+    open_tasks, reopen, running_session, running_task_id, sessions, set_session, start, stop, took,
 )
+from pm.today import plan_day
 from pm.units import fmt_duration as d, parse_duration
 
 
@@ -25,10 +27,16 @@ def _ask_estimate() -> int:
 
 
 def _add_cmd(args, conn, now: datetime) -> int | None:
-    est = args.est or _ask_estimate()
-    tid = add_task(conn, args.title, est, now=now, course=args.course, kind=args.kind, repeat=args.repeat, due=args.due,
+    words, est = args.title, args.est
+    if est is None and len(words) > 1:  # pm add read chapter 1 90m
+        try:
+            est, words = parse_duration(words[-1]), words[:-1]
+        except ValueError:
+            pass
+    est = est or _ask_estimate()
+    tid = add_task(conn, " ".join(words), est, now=now, course=args.course, kind=args.kind, repeat=args.repeat, due=args.due,
                    energy="shallow" if args.shallow else "deep", first_step=args.first)
-    print(f"added #{tid}")
+    print(f"added #{tid}" + (f", due {args.due:%a %Y-%m-%d}" if args.due else ""))
     if args.due and args.due < now.date():
         print(f"note: {args.due} is already past")
 
@@ -87,7 +95,7 @@ def _drop_cmd(args, conn, now: datetime) -> int | None:
 
 def _start_cmd(args, conn, now: datetime) -> int | None:
     before = running_session(conn)
-    t = start(conn, args.id, now)
+    t = start(conn, args.id or _next_up(conn, now), now)
     if before is not None and before[0] != t.id:
         print(f"stopped #{before[0]} after {d(max(0, int((now - before[1]).total_seconds() // 60)))}")
     print(f"started #{t.id} {t.title}")
@@ -126,9 +134,45 @@ def _log_cmd(args, conn, now: datetime) -> int | None:
     print(f"logged {d(args.duration)} on #{args.id}")
 
 
+def _next_up(conn, now: datetime) -> int:
+    """The task Today would begin with."""
+    tasks, post, risks, _ = forecast(conn, now)
+    if running := running_task_id(conn):
+        raise ValueError(f"the timer runs on #{running} already; pm start N changes to another")
+    if not tasks:
+        raise ValueError("there is no open task: pm add makes one")
+    plan = plan_day(tasks, {r.task_id: r for r in risks}, post, risk_day(conn, now).left)
+    return plan[0][0].id if plan else min(tasks, key=lambda t: (t.due or date.max, t.id)).id
+
+
+def _ask_took(est_min: int) -> int | None:
+    print(f"no time was logged on it. Roughly how long did it take? (like {d(est_min)}; Enter if you don't know)")
+    while True:
+        try:
+            answer = input("  ").strip()
+            return parse_duration(answer) if answer else None
+        except EOFError:
+            print()
+            return None
+        except ValueError as e:
+            print(f"  {e}")
+
+
 def _done_cmd(args, conn, now: datetime) -> int | None:
-    t = done(conn, args.id, now)
+    task_id = args.id or running_task_id(conn)
+    if task_id is None:
+        raise ValueError("which one? The timer isn't running: pm done N (pm ls shows the numbers)")
+    task = get_task(conn, task_id, now)
+    if not (args.took and task.done_at and not task.dropped):  # --took on a finished one only says how long it was
+        task = done(conn, task_id, now)
+    if not task.logged_min and (minutes := args.took or (_ask_took(task.est_min) if interactive() else None)):
+        task = took(conn, task_id, minutes, now)
+    elif args.took:
+        raise ValueError(f"#{task_id} has {d(task.logged_min)} on it already: pm time {task_id} corrects it")
+    t = task
     print(f"done #{t.id}: {d(t.logged_min)} logged, estimated {d(t.est_min)}")
+    if not t.logged_min:
+        print(f"pm learns from how long things take: pm done {t.id} --took 2h still tells it")
     if after := next_of(conn, t.id, now):
         print(f"next: #{after.id}, due {after.due}")
     _check_long(conn, t.id, now)

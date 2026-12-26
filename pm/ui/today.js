@@ -1,5 +1,5 @@
 import { esc, fmtClock, fmtMin, pct, relDay } from "./lib.js";
-import { sayDone } from "./tasks.js";
+import { sayDone, took, tookCard } from "./tasks.js";
 
 function findTask(state, id) {
   return (state.tasks ?? []).find((task) => task.id === id) ?? null;
@@ -330,7 +330,7 @@ function guide(state) {
 export function html(state) {
   if (!state) return "";
   if (state.fresh) return welcome(state);
-  return news(state) + guide(state) + timer(state) + studyCard(state) + energyCard(state) + meter(state) + plan(state);
+  return news(state) + tookCard(state) + guide(state) + timer(state) + studyCard(state) + energyCard(state) + meter(state) + plan(state);
 }
 
 export function warnLong(answer, ctx) {
@@ -369,6 +369,8 @@ export const actions = {
       ctx.toast(skipped[0]);
     }
   },
+
+  took,
 
   async energy(data, ctx) {
     await ctx.api("POST", "/api/energy", { energy: Number(data.energy) });

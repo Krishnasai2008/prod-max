@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from pm import client, service, system
+from pm.client import PORT
 
 UI = Path(__file__).parent / "ui"
 _LNK = ("$ErrorActionPreference = 'Stop'; $s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:PM_LNK); "
@@ -26,6 +27,19 @@ def start(port: int) -> str:
     if not client.wait(url):
         raise ValueError(f"the app didn't start: pm ui --port {port} in a terminal says why")
     return url
+
+
+def stop(port: int) -> bool:
+    """Stop the app that answers there, however it was started; False when none does."""
+    url = f"http://127.0.0.1:{port}"
+    if not client.ping(url):
+        return False
+    if port == PORT and service.installed("pm-ui") and service.stop("pm-ui") and client.gone(url, 5):
+        return True  # asked to quit instead, it would be started again
+    client.post(url, "/api/quit", {})
+    if not client.gone(url):
+        raise ValueError(f"the app on {url} is still running")
+    return True
 
 
 # --- the icon --------------------------------------------------------------------------------------

@@ -10,6 +10,7 @@ from pm.tasks import add_task, edit_task, get_task
 from tests.helpers import CliCase
 
 NOW = datetime(2026, 11, 9, 10)
+TODAY = NOW.date()
 URL = "https://uni.example/feed.ics?token=secret"
 
 
@@ -193,6 +194,89 @@ class TestReading(unittest.TestCase):
             self.assertNotIn("secret", str(caught.exception))
         with self.assertRaisesRegex(ValueError, "check its address"):
             ics.read("https://")
+
+
+def weekly(*rest, uid="w", start="20261102T100000", rule="RRULE:FREQ=WEEKLY"):
+    first = ["BEGIN:VEVENT", f"UID:{uid}", "SUMMARY:Lecture", f"DTSTART:{start}", rule, *rest, "END:VEVENT"]
+    return "\r\n".join(["BEGIN:VCALENDAR", *first, "END:VCALENDAR"])
+
+
+def one_time(planned, now_at, title="Lecture", more=()):
+    return ["END:VEVENT", "BEGIN:VEVENT", "UID:w", f"RECURRENCE-ID:{planned}", f"SUMMARY:{title}", f"DTSTART:{now_at}", *more]
+
+
+class TestSeries(unittest.TestCase, Feed):
+    def setUp(self):
+        self.c = connect(":memory:")
+        self.addCleanup(self.c.close)
+        self.serve(self)
+
+    def days(self, text, today=TODAY):
+        return [(e.uid, e.last.isoformat()) for e in ics.events(text, today)]
+
+    def test_cancelled_times_are_skipped(self):
+        self.assertEqual(self.days(weekly()), [("w@2026-11-09", "2026-11-09")])
+        self.assertEqual(self.days(weekly("EXDATE:20261109T100000,20261116T100000", "EXDATE:20261123T100000")), [("w@2026-11-30", "2026-11-30")])
+        self.assertEqual(self.days(weekly(*one_time("20261109T100000", "20261109T100000", more=["STATUS:CANCELLED"]))), [("w@2026-11-16", "2026-11-16")])
+        self.assertEqual(self.days(weekly("EXDATE:20261109T100000", rule="RRULE:FREQ=WEEKLY;UNTIL=20261110")), [])
+
+    def test_a_moved_time_is_that_time_and_no_other(self):
+        moved = weekly(*one_time("20261116T100000", "20261118T100000", "Lecture (moved)"))
+        self.assertEqual(self.days(moved), [("w@2026-11-09", "2026-11-09"), ("w@2026-11-16", "2026-11-18")])
+        first = weekly(*one_time("20261109T100000", "20261111T100000"), start="20261109T100000")
+        self.assertEqual(self.days(first), [("w", "2026-11-11"), ("w@2026-11-16", "2026-11-16")])
+
+    def test_a_moved_later_time_leaves_the_first_task_alone(self):
+        self.text = weekly(start="20261109T100000")
+        feeds.follow(self.c, URL, NOW)
+        tid = add_task(self.c, "Quiz", 60, now=NOW, due=day(9))
+        ics.mark(self.c, "w", NOW, tid, day(9))
+        self.text = weekly(*one_time("20261123T100000", "20261125T100000"), start="20261109T100000")
+        feeds.sync(self.c, NOW + timedelta(days=3), True)
+        self.assertEqual(get_task(self.c, tid, NOW).due, day(9))
+
+    def test_dates_at_the_end_of_time(self):
+        far = weekly("DTEND:99991231T235959", start="99990101T100000")
+        self.assertEqual(self.days(far), [])
+        self.assertEqual(self.days(weekly("DTEND:99991231T235959", start="20260101T100000")), [])
+
+    def test_months_and_years(self):
+        for start, rule, expected in (
+                ("20260115T100000", "FREQ=MONTHLY", "2026-11-15"), ("20260131T100000", "FREQ=MONTHLY", "2026-12-31"),
+                ("20260113T100000", "FREQ=MONTHLY;BYDAY=2TU", "2026-11-10"), ("20260130T100000", "FREQ=MONTHLY;BYDAY=-1FR", "2026-11-27"),
+                ("20260105T100000", "FREQ=MONTHLY;INTERVAL=3", "2027-01-05"), ("20201120T100000", "FREQ=YEARLY", "2026-11-20"),
+                ("20200229T100000", "FREQ=YEARLY", None), ("20260115T100000", "FREQ=MONTHLY;COUNT=3", None),
+                ("20260115T100000", "FREQ=MONTHLY;UNTIL=20261101", None), ("20260115T100000", "FREQ=MONTHLY;BYDAY=MO,TU", None)):
+            with self.subTest(rule=rule):
+                found = [d for _, d in self.days(weekly(start=start, rule=f"RRULE:{rule}"))]
+                self.assertEqual(found, [expected] if expected else [])
+
+    def test_leaving_out_a_lecture_leaves_out_the_next_ones(self):
+        for start in ("20261102T100000", "20261109T100000"):  # begun before, and beginning today
+            with self.subTest(start=start):
+                self.c.executescript("DELETE FROM calendar_seen; DELETE FROM calendar_new; DELETE FROM calendars")
+                self.text = weekly(start=start)
+                feeds.follow(self.c, URL, NOW)
+                feeds.sync(self.c, NOW, True)
+                feeds.settle(self.c, [e.uid for e in feeds.waiting(self.c, NOW.date())], NOW)
+                later = NOW + timedelta(days=8)
+                feeds.sync(self.c, later, True)
+                self.assertEqual(feeds.waiting(self.c, later.date()), [])
+
+    def test_a_lecture_taken_as_a_task_offers_the_next_one(self):
+        self.text = weekly()
+        feeds.follow(self.c, URL, NOW, 60)
+        feeds.sync(self.c, NOW, True)
+        feeds.sync(self.c, NOW + timedelta(days=8), True)
+        self.assertEqual([r["due"] for r in self.c.execute("SELECT due FROM tasks ORDER BY id")], ["2026-11-09", "2026-11-23"])
+
+    def test_a_calendar_that_stays_away_is_news_once(self):
+        feeds.follow(self.c, URL, NOW)
+        self.text = ValueError("answers 404")
+        for hours in range(4, 80, 4):
+            feeds.sync(self.c, NOW + timedelta(hours=hours))
+        self.assertEqual(len(feeds.notices(self.c)), 1)
+        self.assertIn("can't be read since Mon 2026-11-09", feeds.notices(self.c)[0]["text"])
 
 
 class TestExport(unittest.TestCase):

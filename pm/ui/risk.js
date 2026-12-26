@@ -131,7 +131,7 @@ export function accuracyHtml(a) {
       `<p>Of ${a.n} ${a.n === 1 ? "deadline" : "deadlines"}, pm expected ${Number(a.expected).toFixed(1)} to slip. ` +
         `<b>${a.slipped} did.</b> ${esc(a.says)}</p>`,
       `<table class="accuracy"><thead><tr><th>pm said</th><th>tasks</th><th>on average</th><th>slipped</th></tr></thead><tbody>` +
-        a.bins.map((bin) => `<tr><td>${bin.lo}–${bin.hi}% late</td><td>${bin.n}</td><td>${esc(pct(bin.said))}</td><td>${esc(pct(bin.slipped))}</td></tr>`).join("") +
+        a.bins.map((bin) => `<tr><td data-label="pm said">${bin.lo}–${bin.hi}% late</td><td data-label="tasks">${bin.n}</td><td data-label="on average">${esc(pct(bin.said))}</td><td data-label="slipped">${esc(pct(bin.slipped))}</td></tr>`).join("") +
         `</tbody></table>`,
     );
   }

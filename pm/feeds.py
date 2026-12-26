@@ -9,6 +9,8 @@ from pm.tasks import _ts, add_task, edit_task, get_task
 EVERY = timedelta(hours=3)
 MAX_FEEDS = 20
 KEEP_NOTICES = 20
+PATIENCE = timedelta(days=1)  # a calendar that can't be read for this long is worth a word
+_ALL = "every "  # before the name of a series that was left out
 
 
 def notice(conn, text: str, now: datetime) -> None:
@@ -93,7 +95,12 @@ def _moved(conn, event: ics.Event, row, now: datetime) -> str | None:
 def _apply(conn, feed, found: list[ics.Event], now: datetime) -> list[str]:
     said = []
     known = {r["uid"]: r for r in conn.execute("SELECT * FROM calendar_seen")}
-    fresh = [e for e in found if e.uid not in known and not ics.own(e.uid)]
+
+    def left_out(event: ics.Event) -> bool:
+        """Leaving out one Monday's lecture leaves out the others."""
+        whole = ics.series(event.uid) or event.uid
+        return event.repeats and (_ALL + whole in known or (whole in known and known[whole]["task_id"] is None))
+    fresh = [e for e in found if e.uid not in known and not left_out(e) and not ics.own(e.uid)]
     for event in found:
         if event.uid in known and (line := _moved(conn, event, known[event.uid], now)):
             said.append(line)
@@ -129,8 +136,11 @@ def sync(conn, now: datetime, force: bool = False) -> tuple[list[str], list[str]
             error = str(e)
             if force or error != feed["error"]:
                 wrong.append(f"{feed['name']}: {error}")
-        conn.execute("UPDATE calendars SET checked=?, error=? WHERE id=?", (_ts(now), error, feed["id"]))
+        failed = None if error is None else feed["failed"] or _ts(now)
+        conn.execute("UPDATE calendars SET checked=?, error=?, failed=? WHERE id=?", (_ts(now), error, failed, feed["id"]))
         conn.commit()
+        if error and last and (since := datetime.fromisoformat(failed)) + PATIENCE <= now and last < since + PATIENCE:
+            said.append(f"{feed['name']} can't be read since {since:%a %Y-%m-%d}, so its deadlines aren't kept up to date: see Import")
         if error is None:
             said += _apply(conn, feed, found, now)
     for line in said:
@@ -139,6 +149,8 @@ def sync(conn, now: datetime, force: bool = False) -> tuple[list[str], list[str]
 
 
 def settle(conn, uids: list[str], now: datetime) -> None:
-    """These events are decided about: don't offer them again."""
+    """These events are left out: don't offer them again, nor their next times."""
     for uid in uids:
         ics.mark(conn, uid, now)
+        if whole := ics.series(uid):
+            ics.mark(conn, _ALL + whole, now)

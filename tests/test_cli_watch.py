@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import urlsplit
 
+from pm import service
 from pm.db import connect
 from pm.stats import notes_minutes
 from tests.helpers import CliCase
@@ -80,9 +81,18 @@ class TestCliWatch(CliCase):
         self.assertFalse((self.config / "systemd").exists())
 
     def test_install_needs_pm_on_path(self):
-        with mock.patch("sys.platform", "linux"), mock.patch("pm.service.shutil.which", return_value=None):
-            self.assertEqual(self.pm("watch", "--install"),
-                             (1, "error: install pm first: uv tool install --editable .\n"))
+        with mock.patch("sys.platform", "linux"), mock.patch("pm.service.shutil.which", return_value=None), \
+                mock.patch("pm.service.Path.home", return_value=Path(self.d.name)), mock.patch("pm.service.sys.executable", f"{self.d.name}/python"):
+            code, out = self.pm("watch", "--install")
+            self.assertEqual(code, 1)
+            self.assertIn("open a new terminal", out)
+
+    def test_install_finds_pm_before_the_path_does(self):
+        there = Path(self.d.name) / ".local/bin/pm"
+        there.parent.mkdir(parents=True)
+        there.touch()
+        with mock.patch("pm.service.shutil.which", return_value=None), mock.patch("pm.service.Path.home", return_value=Path(self.d.name)):
+            self.assertEqual(service._pm(), str(there))
 
     def netrc(self):
         path = Path(self.d.name) / "netrc"

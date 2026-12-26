@@ -12,6 +12,8 @@ one: `pm` keeps a copy from before each upgrade next to it (`pm.db.v15.bak`, say
 - `pm time ID`, and **More** on a task in the app, list the time on a task and let you correct or remove it. A forgotten
   timer is asked about, and never teaches `pm` anything until you say how long it really was.
 - Hours that differ per weekday, and days off (`pm off`, Settings): the plan, the risk and the start dates follow them.
+- Finishing a task without the timer asks roughly how long it took, so `pm` learns from it all the same.
+- Less typing: `pm add read chapter 1 90m`, `pm start` for the first task in the plan, `pm done` for the running one.
 - Repeating tasks: `--repeat weekly`, or **repeats** in the app. Finishing one adds the next.
 - Import, in the More menu: deadlines and days off from a calendar (`pm calendar`), cards from Anki (`pm import`), and files by
   choosing or dropping them. Cards can also be typed (`pm card`, or on Study).
@@ -19,7 +21,8 @@ one: `pm` keeps a copy from before each upgrade next to it (`pm.db.v15.bak`, say
 - Follow a calendar's address: a deadline that moves there moves here, new events wait for you or become tasks. Your own
   deadlines go the other way as an `.ics` file.
 - `pm week`, and Week in the app: what got done and what slipped, and whether the coming days fit.
-- `pm app` opens the app, starting it when needed, and `pm app --add` puts an icon in your applications.
+- `pm app` opens the app, starting it when needed, and `pm app --add` puts an icon in your applications,
+  and `pm app --stop` stops it.
 - `pm demo`, or **look around in an example**: a made-up term to try things in, apart from your own data. First steps on Today.
 - `pm report`: how you use `pm` in a few numbers without names, to paste into feedback. Nothing is sent.
 - A copy of the database every day, the last seven kept; `pm backup --list` and `pm backup --restore DAY`.
