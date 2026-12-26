@@ -4,10 +4,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from pm.system import QUIET
+
 
 def _git(cwd: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, env=env,
-                          timeout=60)  # a huge untracked folder: no snapshot beats a hung pm run
+    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, env=env, encoding="utf-8",
+                          errors="replace", timeout=60, **QUIET)  # a huge untracked folder: no snapshot beats a hung pm run
 
 
 def snapshot(cwd: Path) -> str | None:

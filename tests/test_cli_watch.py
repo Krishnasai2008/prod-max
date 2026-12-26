@@ -53,7 +53,8 @@ class TestCliWatch(CliCase):
 
     @mock.patch("sys.platform", "linux")
     def test_install_writes_the_unit(self):
-        with mock.patch("pm.cli.shutil.which", return_value="/x/pm"):
+        with mock.patch("pm.service.shutil.which", return_value="/x/pm"), \
+                mock.patch("pm.service._call", return_value=False):
             code, out = self.pm("watch", "--install")
         self.assertEqual(code, 0)
         unit = self.config / "systemd/user/pm-watch.service"
@@ -64,9 +65,10 @@ class TestCliWatch(CliCase):
                       " systemctl --user enable --now pm-watch", out)
 
     def test_install_on_a_mac_writes_a_launch_agent(self):
-        with mock.patch("pm.cli.shutil.which", return_value="/x/pm"), \
-                mock.patch("pm.cli.sys.platform", "darwin"), \
-                mock.patch("pm.cli.Path.home", return_value=self.home):
+        with mock.patch("pm.service.shutil.which", return_value="/x/pm"), \
+                mock.patch("pm.service._call", return_value=False), \
+                mock.patch("sys.platform", "darwin"), \
+                mock.patch("pm.service.Path.home", return_value=self.home):
             code, out = self.pm("watch", "--install")
         self.assertEqual(code, 0)
         path = self.home / "Library/LaunchAgents/dev.prod-max.pm-watch.plist"
@@ -79,7 +81,7 @@ class TestCliWatch(CliCase):
         self.assertFalse((self.config / "systemd").exists())
 
     def test_install_needs_pm_on_path(self):
-        with mock.patch("pm.cli.shutil.which", return_value=None):
+        with mock.patch("sys.platform", "linux"), mock.patch("pm.service.shutil.which", return_value=None):
             self.assertEqual(self.pm("watch", "--install"),
                              (1, "error: install pm first: uv tool install --editable .\n"))
 

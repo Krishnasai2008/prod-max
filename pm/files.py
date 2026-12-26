@@ -3,20 +3,20 @@ import json
 import os
 import stat
 import re
-import shutil
-import subprocess
-import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
+from pm import system
 from pm.db import get_setting, set_setting
 from pm.extract import IMAGE_SUFFIXES, text_of
 
 SETTLE = timedelta(seconds=10)
 PER_TICK = 20
 SKIP_SUFFIXES = (".part", ".crdownload", ".tmp", ".download")
+SKIP_NAMES = frozenset({"desktop.ini", "thumbs.db"})  # Windows keeps these in every folder
+SKIP_PREFIXES = (".", "~$")  # hidden files, and the lock file Office writes beside an open document
 SKIP_DIRS = frozenset({"node_modules", "__pycache__", "venv", "site-packages"})  # never study material
 HEAD = 3000
 OPENABLE = frozenset({".pdf", *IMAGE_SUFFIXES,
@@ -41,13 +41,13 @@ class Hit:
 
 def roots(conn) -> list[Path]:
     value = get_setting(conn, "watch", "~/Downloads")
-    return [Path(part).expanduser() for part in value.split(":") if part.strip()]
+    return [Path(part).expanduser() for part in system.split_folders(value)]
 
 
 def ignored(conn) -> set[str]:
-    """Folders under the watched roots to leave out (the watch_ignore setting, ':'-separated)."""
+    """Folders under the watched roots to leave out (the watch_ignore setting)."""
     value = get_setting(conn, "watch_ignore", "")
-    return {str(Path(part.strip()).expanduser()) for part in value.split(":") if part.strip()}
+    return {os.path.normcase(Path(part.strip()).expanduser()) for part in system.split_folders(value)}
 
 
 def course_codes(conn) -> dict[str, str]:
@@ -110,6 +110,15 @@ def _retag(conn, codes: dict[str, str], courses: list[str], roots: list[str]) ->
         conn.execute("UPDATE files SET course=? WHERE id=?", (course, row["id"]))
 
 
+def _online_only(st: os.stat_result) -> bool:
+    """A OneDrive file that isn't on this disk: reading it would download it, so only its name is indexed."""
+    return bool(getattr(st, "st_file_attributes", 0) & 0x441000)  # RECALL_ON_DATA_ACCESS, RECALL_ON_OPEN, OFFLINE
+
+
+def _size(st: os.stat_result) -> int:
+    return -1 if _online_only(st) else st.st_size  # once it is downloaded the size differs, and it is read
+
+
 def scan(conn, now: datetime, extract=text_of, limit: int = PER_TICK) -> Scan:
     existing = {row["path"]: (row["id"], row["mtime"], row["size"])
                 for row in conn.execute("SELECT id, path, mtime, size FROM files")}
@@ -123,11 +132,11 @@ def scan(conn, now: datetime, extract=text_of, limit: int = PER_TICK) -> Scan:
         for dirpath, dirnames, filenames in os.walk(root, followlinks=False,
                                                     onerror=lambda error: unreadable.append(str(error.filename))):
             dirnames[:] = [name for name in dirnames if not name.startswith(".") and name not in SKIP_DIRS
-                           and os.path.join(dirpath, name) not in skip]
+                           and os.path.normcase(os.path.join(dirpath, name)) not in skip]
             for name in filenames:
                 path = Path(dirpath) / name
                 key = str(path)
-                if name.startswith(".") or name.lower().endswith(SKIP_SUFFIXES):
+                if name.startswith(SKIP_PREFIXES) or name.lower() in SKIP_NAMES or name.lower().endswith(SKIP_SUFFIXES):
                     seen.add(key)
                     continue
                 if path.is_symlink():
@@ -140,10 +149,10 @@ def scan(conn, now: datetime, extract=text_of, limit: int = PER_TICK) -> Scan:
                     continue
                 if fresh or not stat.S_ISREG(st.st_mode):  # a pipe named notes.txt would block the read forever
                     continue
-                if key not in existing or existing[key][1:] != (st.st_mtime, st.st_size):
+                if key not in existing or existing[key][1:] != (st.st_mtime, _size(st)):
                     changed[key] = st
     # text first, writes after: extracting a scan can take minutes, and a write lock held that long fails other pm commands
-    work = [(key, st, extract(Path(key))) for key, st in sorted(changed.items())[:limit]]
+    work = [(key, st, "" if _online_only(st) else extract(Path(key))) for key, st in sorted(changed.items())[:limit]]
     codes = course_codes(conn)
     courses = _courses(conn)
     root_strings = [str(root) for root in watched]
@@ -158,12 +167,12 @@ def scan(conn, now: datetime, extract=text_of, limit: int = PER_TICK) -> Scan:
         if key in existing:
             file_id = existing[key][0]
             conn.execute("UPDATE files SET mtime=?, size=?, course=?, indexed=? WHERE id=?",
-                         (st.st_mtime, st.st_size, course, stamp, file_id))
+                         (st.st_mtime, _size(st), course, stamp, file_id))
             conn.execute("DELETE FROM files_fts WHERE rowid=?", (file_id,))
             updated += 1
         else:
             cur = conn.execute("INSERT INTO files(path, mtime, size, course, indexed)"
-                               " VALUES(?,?,?,?,?)", (key, st.st_mtime, st.st_size, course, stamp))
+                               " VALUES(?,?,?,?,?)", (key, st.st_mtime, _size(st), course, stamp))
             file_id = cur.lastrowid
             added += 1
         conn.execute("INSERT INTO files_fts(rowid, name, body) VALUES(?,?,?)",
@@ -240,15 +249,7 @@ def _file_path(conn, file_id: int) -> Path:
 
 
 def launch(target: str) -> None:
-    name = "open" if sys.platform == "darwin" else "xdg-open"
-    exe = shutil.which(name)
-    if exe is None:
-        raise ValueError(f"{name} is not installed")
-    try:
-        subprocess.Popen([exe, target], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
-    except (OSError, RuntimeError) as e:
-        raise ValueError(f"couldn't start {name}: {e}") from None
+    system.open_target(target)
 
 
 def _launch(target: str, opener: Callable[[str], None] | None) -> None:

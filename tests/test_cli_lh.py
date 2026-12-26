@@ -52,16 +52,16 @@ class TestLhCli(CliCase):
         self.assertEqual(self.pm("learn", "nope")[0], 1)
 
     def test_copy(self):
-        with mock.patch("pm.cli.shutil.which", return_value=None):
+        with mock.patch("pm.system.shutil.which", return_value=None):
             code, out = self.pm("learn", "paging", "--copy")
         self.assertTrue(out.endswith(OPENING_END + "\nno clipboard tool found (wl-copy or xclip)\n"))
-        with mock.patch("pm.cli.shutil.which", side_effect=lambda n: "/usr/bin/wl-copy" if n == "wl-copy" else None), \
-                mock.patch("pm.cli.subprocess.run") as run:
+        with mock.patch("pm.system.shutil.which", side_effect=lambda n: "/usr/bin/wl-copy" if n == "wl-copy" else None), \
+                mock.patch("sys.platform", "linux"), mock.patch("pm.system.subprocess.run") as run:
             code, out = self.pm("learn", "paging", "--copy")
         self.assertEqual(code, 0)
         self.assertTrue(out.endswith(OPENING_END + "\ncopied\n"))
         self.assertEqual(run.call_args.args[0], ["/usr/bin/wl-copy"])
-        self.assertTrue(run.call_args.kwargs["input"].endswith(OPENING_END))
+        self.assertTrue(run.call_args.kwargs["input"].endswith(OPENING_END.encode()))
 
     def test_install(self):
         code, out = self.pm("lh", "install")

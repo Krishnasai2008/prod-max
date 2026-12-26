@@ -2,14 +2,15 @@
 import codecs
 import html
 import re
-import selectors
-import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import zipfile
 import zlib
 from pathlib import Path
+
+from pm.system import QUIET, which
 
 MAX_TEXT = 200_000
 MAX_BYTES = 50 * 2**20
@@ -28,59 +29,62 @@ _TAG = re.compile(r"<[^>]*>")
 
 
 def _run(argv: list[str], timeout: int) -> str:
-    exe = shutil.which(argv[0])
+    """The first MAX_TEXT characters a program prints; "" when it is missing, fails to start or takes too long."""
+    exe = which(argv[0])
     if exe is None:
         return ""
     try:
-        proc = subprocess.Popen([exe, *argv[1:]], stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL)
+        proc = subprocess.Popen([exe, *argv[1:]], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **QUIET)
     except (OSError, subprocess.SubprocessError):
         return ""
-    decoder = codecs.getincrementaldecoder("utf-8")("replace")
     parts: list[str] = []
-    size = 0
-    deadline = time.monotonic() + timeout
-    try:
-        with selectors.DefaultSelector() as selector:
-            selector.register(proc.stdout, selectors.EVENT_READ)
-            while size < MAX_TEXT:
-                left = deadline - time.monotonic()
-                if left <= 0 or not selector.select(left):
-                    break
-                chunk = proc.stdout.read1(8192)
-                if not chunk:
-                    break
+
+    def read() -> None:  # in a thread: Windows can't wait on a pipe with a timeout
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        size = 0
+        try:
+            while size < MAX_TEXT and (chunk := proc.stdout.read1(8192)):
                 text = decoder.decode(chunk)
                 parts.append(text)
                 size += len(text)
-        if size < MAX_TEXT and proc.poll() is None:
-            proc.wait(timeout=max(0, deadline - time.monotonic()))
-        return "".join(parts)[:MAX_TEXT]
+        except (OSError, ValueError):
+            pass  # the pipe went away with the program
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    deadline = time.monotonic() + timeout
+    reader.join(timeout)
+    try:
+        if reader.is_alive():
+            return ""
+        out = "".join(parts)
+        if len(out) < MAX_TEXT:  # it closed its output; one that hangs after that didn't finish
+            proc.wait(timeout=max(0.1, deadline - time.monotonic()))
+        return out[:MAX_TEXT]
     except subprocess.TimeoutExpired:
-        return ""
-    except (OSError, ValueError):
         return ""
     finally:
         try:
             if proc.poll() is None:
                 proc.kill()
-            proc.wait()
+            proc.wait(timeout=10)
         except (OSError, subprocess.SubprocessError):
             pass
-        if proc.stdout is not None:
+        reader.join(5)
+        if not reader.is_alive():  # closing a pipe another thread is reading would block
             proc.stdout.close()
 
 
 def _ocr_pdf(path: Path) -> str:
     """Render the first OCR_PAGES pages and run tesseract on each (for scans with no text layer)."""
-    pdftoppm = shutil.which("pdftoppm")
-    if pdftoppm is None or shutil.which("tesseract") is None:
+    pdftoppm = which("pdftoppm")
+    if pdftoppm is None or which("tesseract") is None:
         return ""
     with tempfile.TemporaryDirectory(prefix="pm-ocr-") as tmp:
         try:
             subprocess.run([pdftoppm, "-r", "150", "-gray", "-png", "-l", str(OCR_PAGES), str(path),
                             str(Path(tmp) / "p")], stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, timeout=120)
+                           stderr=subprocess.DEVNULL, timeout=120, **QUIET)
         except (OSError, subprocess.SubprocessError):
             return ""
         # pdftoppm zero-pads page numbers, so name order is page order
@@ -125,7 +129,7 @@ def text_of(path: Path) -> str:
         if path.is_symlink() or path.stat().st_size > MAX_BYTES:
             return ""
         if suffix == ".pdf":
-            text = _run(["pdftotext", "-layout", str(path), "-"], 60)
+            text = _run(["pdftotext", "-layout", "-enc", "UTF-8", str(path), "-"], 60)
             if len("".join(text.split())) < MIN_CHARS:
                 text = _ocr_pdf(path) or text
         elif suffix in IMAGE_SUFFIXES:
@@ -133,7 +137,7 @@ def text_of(path: Path) -> str:
         elif suffix in (".docx", ".pptx", ".odt", ".odp"):
             text = _zip_text(path, suffix)
         elif suffix in TEXT_SUFFIXES:
-            text = path.read_text(errors="replace")
+            text = path.read_text(encoding="utf-8-sig", errors="replace")
         else:
             text = ""
     # zip members can be encrypted (RuntimeError), use an unsupported method or be corrupt

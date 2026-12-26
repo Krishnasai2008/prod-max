@@ -364,15 +364,16 @@ class TestFiles(unittest.TestCase):
     @mock.patch("sys.platform", "linux")
     def test_missing_xdg_open_is_refused(self):
         ids = self.index("a.pdf")
-        with mock.patch("pm.files.shutil.which", return_value=None):
+        with mock.patch("pm.system.shutil.which", return_value=None):
             with self.assertRaisesRegex(ValueError, "xdg-open is not installed"):
                 open_file(self.c, ids["a.pdf"])
 
+    @mock.patch("sys.platform", "linux")
     def test_the_default_opener_starts_xdg_open_without_a_shell(self):
         ids = self.index("a.pdf")
         target = str((self.root / "a.pdf").resolve())
-        with mock.patch("pm.files.shutil.which", return_value="/usr/bin/xdg-open"):
-            with mock.patch("pm.files.subprocess.Popen") as popen:
+        with mock.patch("pm.system.shutil.which", return_value="/usr/bin/xdg-open"):
+            with mock.patch("pm.system.subprocess.Popen") as popen:
                 open_file(self.c, ids["a.pdf"])
         args, kwargs = popen.call_args
         self.assertEqual(args, (["/usr/bin/xdg-open", target],))
@@ -385,12 +386,12 @@ class TestFiles(unittest.TestCase):
     def test_a_mac_opens_with_open(self):
         ids = self.index("a.pdf")
         target = str((self.root / "a.pdf").resolve())
-        with mock.patch("pm.files.sys.platform", "darwin"):
-            with mock.patch("pm.files.shutil.which", return_value=None):
+        with mock.patch("sys.platform", "darwin"):
+            with mock.patch("pm.system.shutil.which", return_value=None):
                 with self.assertRaisesRegex(ValueError, "^open is not installed$"):
                     open_file(self.c, ids["a.pdf"])
-            with mock.patch("pm.files.shutil.which", return_value="/usr/bin/open") as which, \
-                    mock.patch("pm.files.subprocess.Popen") as popen:
+            with mock.patch("pm.system.shutil.which", return_value="/usr/bin/open") as which, \
+                    mock.patch("pm.system.subprocess.Popen") as popen:
                 open_file(self.c, ids["a.pdf"])
         which.assert_called_once_with("open")
         self.assertEqual(popen.call_args.args, (["/usr/bin/open", target],))
@@ -400,8 +401,8 @@ class TestFiles(unittest.TestCase):
         ids = self.index("a.pdf")
         for func in (open_file, reveal):
             with self.subTest(func=func.__name__):
-                with mock.patch("pm.files.shutil.which", return_value="/usr/bin/xdg-open"), \
-                        mock.patch("pm.files.subprocess.Popen",
+                with mock.patch("pm.system.shutil.which", return_value="/usr/bin/xdg-open"), \
+                        mock.patch("pm.system.subprocess.Popen",
                                    side_effect=PermissionError("denied")):
                     with self.assertRaisesRegex(ValueError,
                                                 "couldn't start xdg-open: denied"):

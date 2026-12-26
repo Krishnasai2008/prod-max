@@ -2,10 +2,8 @@ import argparse
 import hashlib
 import json
 import os
-import plistlib
 import random
 import shlex
-import shutil
 import sqlite3
 import subprocess
 import sys
@@ -19,7 +17,7 @@ from urllib.request import urlopen
 from pm.bugs import episodes as bug_episodes
 from pm.bugs import get_episode, record_run, set_tags, summary
 from pm.calibrate import PRIOR, median_ratio, posteriors
-from pm import agent, bank, drafts, generators, lh, mock, practice, spot, suggest, templates, variants, versus
+from pm import agent, bank, drafts, generators, lh, mock, practice, spot, suggest, templates, service, system, variants, versus
 from pm.grade import number as read_number
 from pm.db import SEEN, DEFAULTS, backup, connect, default_path, get_setting, put_setting, set_setting, settings
 from pm.energy import by_hour, suggest as suggest_peak
@@ -92,7 +90,7 @@ def _full(path: str) -> Path:
 
 def _read_lines(path: str) -> list[str]:
     try:
-        return Path(path).expanduser().read_text(encoding="utf-8").splitlines()
+        return Path(path).expanduser().read_text(encoding="utf-8-sig").splitlines()
     except (OSError, UnicodeDecodeError) as e:
         raise ValueError(str(e)) from None
 
@@ -338,38 +336,6 @@ def _netrc_path() -> Path | None:
     return Path(os.environ["PM_NETRC"]) if os.environ.get("PM_NETRC") else None
 
 
-def _install_unit(name: str, description: str, command: str) -> None:
-    pm = shutil.which("pm")
-    if pm is None:
-        raise ValueError("install pm first: uv tool install --editable .")
-    if sys.platform == "darwin":
-        path = Path.home() / f"Library/LaunchAgents/dev.prod-max.{name}.plist"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("wb") as f:
-            # launchd starts with a bare PATH: keep this one, so Homebrew's pdftotext and llm_cmd are found
-            plistlib.dump({"Label": f"dev.prod-max.{name}", "ProgramArguments": [pm, *command.split()],
-                           "RunAtLoad": True, "KeepAlive": True,
-                           "EnvironmentVariables": {"PATH": os.environ.get("PATH", "")}}, f)
-        print(f"wrote {path}")
-        print(f"start it: launchctl load -w {path}")
-        return
-    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    path = base / f"systemd/user/{name}.service"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "[Unit]\n"
-        f"Description={description}\n\n"
-        "[Service]\n"
-        f"ExecStart={pm} {command}\n"
-        "Restart=on-failure\n"
-        "RestartSec=30\n\n"
-        "[Install]\n"
-        "WantedBy=default.target\n"
-    )
-    print(f"wrote {path}")
-    print(f"start it: systemctl --user daemon-reload && systemctl --user enable --now {name}")
-
-
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="pm", description="Planner that learns how long things really take.")
     sub = p.add_subparsers(dest="cmd")  # no command: today
@@ -485,11 +451,14 @@ def _parser() -> argparse.ArgumentParser:
     w = sub.add_parser("watch", help="index watched folders, nudge and push in the background")
     wg = w.add_mutually_exclusive_group()
     wg.add_argument("--once", action="store_true", help="run one tick now")
-    wg.add_argument("--install", action="store_true", help="write the systemd user unit")
+    wg.add_argument("--install", action="store_true", help="start it now and at every login")
+    sv = sub.add_parser("service", help="the daemon and the app in the background, started at login")
+    sv.add_argument("action", choices=("status", "install", "start", "stop", "remove"))
+    sv.add_argument("which", nargs="?", choices=("watch", "ui"), help="one of them (default: both)")
     u = sub.add_parser("ui", help="open the local planner page")
     u.add_argument("--port", type=_port, default=PORT, help="port to listen on (default 8321)")
     u.add_argument("--no-open", action="store_true", help="don't open the browser")
-    u.add_argument("--install", action="store_true", help="write the systemd user unit")
+    u.add_argument("--install", action="store_true", help="start it now and at every login")
     sub.add_parser("llm", help="ask the llm command").add_argument("words", nargs="+", metavar="WORDS")
     q = sub.add_parser("q", help="the question bank")
     qsub = q.add_subparsers(dest="q_cmd", required=True)
@@ -863,7 +832,7 @@ def _run(args, conn, now) -> int:
                         line += f"  (prerequisite of {unblocks.name})"
                     print(line)
                     if not studyable(conn, study_topic.id):
-                        print(f"  nothing in it yet: pm study add FILE --topic {shlex.quote(study_topic.name)}")
+                        print(f"  nothing in it yet: pm study add FILE --topic {system.quote(study_topic.name)}")
                     print("ranking:")
                     for pick in rank(conn, now)[:5]:
                         print(f"  {pick.topic.course or '-'}/{pick.topic.name}  exam {pick.topic.exam_date}"
@@ -1100,18 +1069,7 @@ def _run(args, conn, now) -> int:
             text = lh.opening(conn, find_topic(conn, args.topic, args.course).id, now, args.practice)
             print(text)
             if args.copy:
-                if tool := shutil.which("wl-copy"):
-                    argv = [tool]
-                elif tool := shutil.which("xclip"):
-                    argv = [tool, "-selection", "clipboard"]
-                else:
-                    print("no clipboard tool found (wl-copy or xclip)")
-                    return 0
-                try:
-                    subprocess.run(argv, input=text, text=True, check=True, timeout=10)
-                except (OSError, subprocess.SubprocessError) as e:
-                    raise ValueError(f"couldn't copy: {e}") from None
-                print("copied")
+                print("copied" if system.copy(text) else "no clipboard tool found (wl-copy or xclip)")
         case "lh":
             match args.lh_cmd:
                 case "sync":
@@ -1278,14 +1236,16 @@ def _run(args, conn, now) -> int:
             snap = snapshot(cwd)
             t0 = time.monotonic()
             try:
-                code = subprocess.run(argv).returncode
+                code = subprocess.run(system.program(argv)).returncode
             except (FileNotFoundError, PermissionError):
+                if system.windows() and argv[0].lower() in ("dir", "echo", "type", "copy", "del", "set", "call"):
+                    raise ValueError(f"{argv[0]} is part of the shell: pm run -- cmd /c {argv[0]} …") from None
                 raise ValueError(f"command not found: {argv[0]}") from None
             except KeyboardInterrupt:
                 return 130
             try:
                 episode = record_run(conn, shlex.join(argv), str(cwd), now, time.monotonic() - t0,
-                                     code, snap, running_task_id(conn),
+                                     system.crash_code(code), snap, running_task_id(conn),
                                      differ=lambda a, b: diff(cwd, a, b))
             except (sqlite3.Error, ValueError, MemoryError) as e:  # the command's own exit code must survive
                 print(f"pm: run not logged: {e}", file=sys.stderr)
@@ -1298,6 +1258,8 @@ def _run(args, conn, now) -> int:
                     tail = f"(tag it: pm bug {episode.id} <tag>)"
                 print(f"pm: fixed bug #{episode.id} after {_fails(episode.fails)},"
                       f" {lost} lost {tail}", file=sys.stderr)
+            if system.windows():
+                return code - 2**32 if code >= 2**31 else code  # the same bits, in the range exit() takes
             return code if code >= 0 else 128 - code
         case "bugs":
             s = summary(conn, now.date())
@@ -1384,7 +1346,8 @@ def _run(args, conn, now) -> int:
                 print(f"    {' '.join(hit.snippet.split())}")  # PDFs keep their line breaks; one line reads better
         case "watch":
             if args.install:
-                _install_unit("pm-watch", "pm watch: index Downloads, nudge, push stats", "watch")
+                for line in service.install("pm-watch"):
+                    print(line)
             elif args.once:
                 lines, _ = tick(conn, now, None, _netrc_path())
                 for line in lines:
@@ -1395,7 +1358,8 @@ def _run(args, conn, now) -> int:
                 return loop(default_path(), _netrc_path())
         case "ui":
             if args.install:
-                _install_unit("pm-ui", "pm ui: the local planner page", "ui --no-open")
+                for line in service.install("pm-ui"):
+                    print(line)
                 return 0
             url = f"http://127.0.0.1:{args.port}"
             print(f"pm ui on {url}", flush=True)
@@ -1408,6 +1372,9 @@ def _run(args, conn, now) -> int:
                     print(f"pm ui is already running: {url}")
                     return 0
                 raise ValueError(f"port {args.port} is in use; try pm ui --port {args.port + 1}")
+        case "service":
+            for name in [f"pm-{args.which}"] if args.which else list(service.UNITS):
+                _service(conn, now, args.action, name)
         case "llm":
             print(llm_ask(conn, " ".join(args.words)))
     return 0
@@ -1417,25 +1384,56 @@ PROGRAMS = (("pdftotext", "text from PDFs, for search and excerpts"), ("pdfinfo"
             ("pdftoppm", "PDF pages as pictures in the app, and OCR"), ("tesseract", "OCR for scanned PDFs"),
             ("git", "what changed between a failing and a passing pm run"),
             *((("osascript", "desktop nudges"), ("open", "opening files and links")) if sys.platform == "darwin"
+              else (("powershell", "desktop nudges"),) if sys.platform == "win32"
               else (("notify-send", "desktop nudges"), ("xdg-open", "opening files and links"))),
             ("node", "only for LearnHarness's pm-bridge plugin and pm's own tests"))
 
 
-def _doctor(conn, now: datetime) -> None:
-    path = default_path()
-    size = f"{path.stat().st_size / 1e6:.1f} MB" if path.is_file() else "new"
-    print(f"database    {path}  ({size})")
+def _daemon_state(conn, now: datetime) -> tuple[str, str]:
+    """("running" | "stopped" | "never", when it was last seen)."""
     seen = get_setting(conn, SEEN, "")
     try:
         ago = now - datetime.fromisoformat(seen) if seen else None
     except ValueError:
         ago = None
     if ago is None:
+        return "never", ""
+    return ("running" if timedelta(0) <= ago < timedelta(minutes=3) else "stopped"), seen.replace("T", " ")
+
+
+def _service(conn, now: datetime, action: str, name: str) -> None:
+    there = service.installed(name)
+    if action == "install":
+        for line in service.install(name):
+            print(line)
+    elif action == "status":
+        running = _ping(f"http://127.0.0.1:{PORT}") if name == "pm-ui" else _daemon_state(conn, now)[0] == "running"
+        print(f"{name:<9} {'running' if running else 'not running'}, "
+              + ("starts at login" if there else "doesn't start at login"))
+    elif not there:
+        print(f"{name} isn't installed: pm service install {name.removeprefix('pm-')}")
+    elif action == "remove":
+        service.uninstall(name)
+        print(f"removed {name}")
+    else:
+        done_it = service.start(name) if action == "start" else service.stop(name)
+        verb = "started" if action == "start" else "stopped"
+        if not done_it:
+            raise ValueError(f"couldn't {action} {name}")
+        print(f"{verb} {name}")
+
+
+def _doctor(conn, now: datetime) -> None:
+    path = default_path()
+    size = f"{path.stat().st_size / 1e6:.1f} MB" if path.is_file() else "new"
+    print(f"database    {path}  ({size})")
+    state, seen = _daemon_state(conn, now)
+    if state == "never":
         print("daemon      never ran: pm watch (or pm watch --install to start it at login)")
-    elif timedelta(0) <= ago < timedelta(minutes=3):
+    elif state == "running":
         print("daemon      running")
     else:
-        print(f"daemon      not running, last seen {seen.replace('T', ' ')}: pm watch")
+        print(f"daemon      not running, last seen {seen}: pm watch")
     for root in watch_roots(conn):
         print(f"watching    {root}" + ("" if root.is_dir() else "  (not a folder)"))
     try:
@@ -1446,16 +1444,19 @@ def _doctor(conn, now: datetime) -> None:
         if argv is None:
             print("model       not set (optional): pm set llm_cmd 'COMMAND'")
         else:
-            print(f"model       {argv[0]}" + ("" if shutil.which(argv[0]) else "  (not found on PATH)"))
+            print(f"model       {argv[0]}" + ("" if system.which(argv[0]) else "  (not found on PATH)"))
     budget = get_setting(conn, "agent_daily_calls", "0")
     print(f"model jobs  {'off' if budget == '0' else budget + ' calls a day'}")
     print(f"notes site  {get_setting(conn, 'notes_url', '') or 'not set (optional): pm set notes_url URL'}")
     print(f"learnharness  {lh.data_dir(conn) or 'not found (optional): pm set lh_dir FOLDER'}")
     for name, use in PROGRAMS:
-        print(f"{'ok     ' if shutil.which(name) else 'missing'}     {name}: {use}")
+        print(f"{'ok     ' if system.which(name) else 'missing'}     {name}: {use}")
 
 
 def main(argv: list[str] | None = None) -> int:
+    words = sys.argv[1:] if argv is None else argv
+    system.log_output("pm-" + (words[0] if words and words[0].isalpha() else "cli"))
+    system.utf8_output()
     args = _parser().parse_args(argv)
     if args.cmd is None:
         args.cmd = "today"

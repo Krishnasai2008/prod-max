@@ -1,11 +1,14 @@
 """The local HTTP server behind pm ui: same-origin guard, static page, JSON API."""
 import json
+import os
 import re
+import socket
 import traceback
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
 from pm.api import Raw, handle
@@ -50,6 +53,17 @@ def check(method: str, headers: Mapping[str, str], port: int) -> str | None:
         if content_type is None or not content_type.startswith("application/json"):
             return "send json"
     return None
+
+
+class Server(ThreadingHTTPServer):
+    # on Unix this only skips the wait after a restart; on Windows it would let two servers share the port, unnoticed
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self) -> None:
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        TCPServer.server_bind(self)  # not HTTPServer's: it asks DNS for our name, which can take seconds offline
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 # shortcut: any program on this machine can call the API, add a token if the laptop is shared
@@ -166,7 +180,7 @@ def make_server(db_path: str | Path, port: int,
         def log_message(self, format, *args):
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = Server(("127.0.0.1", port), Handler)
     server.daemon_threads = True
     return server
 

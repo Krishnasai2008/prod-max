@@ -287,7 +287,7 @@ class TestEveryday(CliCase):
 
     def test_doctor(self):
         from unittest import mock
-        with mock.patch("pm.cli.shutil.which", side_effect=lambda name: None if name == "tesseract" else "/usr/bin/" + name):
+        with mock.patch("pm.system.shutil.which", side_effect=lambda name: None if name == "tesseract" else "/usr/bin/" + name):
             out = self.pm("doctor")[1]
             self.assertIn("daemon      never ran", out)
             self.assertIn("missing     tesseract: OCR for scanned PDFs", out)

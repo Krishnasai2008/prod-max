@@ -221,5 +221,13 @@ class TestServe(unittest.TestCase):
         server.server_close.assert_called_once_with()
 
 
+class TestPort(unittest.TestCase):
+    def test_a_second_server_on_the_port_is_refused(self):
+        first = web.make_server(":memory:", 0, datetime.now)
+        self.addCleanup(first.server_close)
+        with self.assertRaises(OSError):
+            web.make_server(":memory:", first.server_port, datetime.now).server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

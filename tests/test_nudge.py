@@ -66,24 +66,24 @@ class TestDue(unittest.TestCase):
 class TestSend(unittest.TestCase):
     def test_missing_notify_send_only_logs(self):
         out = io.StringIO()
-        with mock.patch("pm.nudge.shutil.which", return_value=None), \
-                mock.patch("pm.nudge.subprocess.run") as run, redirect_stdout(out):
+        with mock.patch("pm.system.shutil.which", return_value=None), \
+                mock.patch("pm.system.subprocess.run") as run, redirect_stdout(out):
             send(["hello"])
         run.assert_not_called()
         self.assertEqual(out.getvalue(), "nudge: hello\n")
 
     @mock.patch("sys.platform", "linux")
     def test_notify_send_arguments(self):
-        with mock.patch("pm.nudge.shutil.which", return_value="/usr/bin/notify-send"), \
-                mock.patch("pm.nudge.subprocess.run") as run, redirect_stdout(io.StringIO()):
+        with mock.patch("pm.system.shutil.which", return_value="/usr/bin/notify-send"), \
+                mock.patch("pm.system.subprocess.run") as run, redirect_stdout(io.StringIO()):
             send(["hello"])
-        run.assert_called_once_with(["/usr/bin/notify-send", "-a", "pm", "pm", "hello"])
+        self.assertEqual(run.call_args.args, (["/usr/bin/notify-send", "-a", "pm", "pm", "hello"],))
 
     def test_a_mac_notifies_with_the_message_as_an_argument(self):
         message = 'x" & do shell script "id'
-        with mock.patch("pm.nudge.sys.platform", "darwin"), \
-                mock.patch("pm.nudge.shutil.which", return_value="/usr/bin/osascript") as which, \
-                mock.patch("pm.nudge.subprocess.run") as run, redirect_stdout(io.StringIO()):
+        with mock.patch("sys.platform", "darwin"), \
+                mock.patch("pm.system.shutil.which", return_value="/usr/bin/osascript") as which, \
+                mock.patch("pm.system.subprocess.run") as run, redirect_stdout(io.StringIO()):
             send([message])
         which.assert_called_once_with("osascript")
         argv = run.call_args.args[0]
@@ -93,8 +93,8 @@ class TestSend(unittest.TestCase):
 
     def test_subprocess_failure_is_ignored(self):
         out = io.StringIO()
-        with mock.patch("pm.nudge.shutil.which", return_value="/usr/bin/notify-send"), \
-                mock.patch("pm.nudge.subprocess.run", side_effect=OSError("no display")), \
+        with mock.patch("pm.system.shutil.which", return_value="/usr/bin/notify-send"), \
+                mock.patch("pm.system.subprocess.run", side_effect=OSError("no display")), \
                 redirect_stdout(out):
             send(["hello"])
         self.assertEqual(out.getvalue(), "nudge: hello\n")

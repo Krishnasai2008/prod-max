@@ -73,7 +73,8 @@ class TestCliUi(CliCase):
     def test_install_writes_the_ui_unit(self):
         config = Path(self.d.name) / "config"
         with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(config)}), \
-                mock.patch("pm.cli.shutil.which", return_value="/usr/bin/pm"):
+                mock.patch("pm.service.shutil.which", return_value="/usr/bin/pm"), \
+                mock.patch("pm.service._call", return_value=False):
             code, out = self.pm("ui", "--install")
         self.assertEqual(code, 0)
         text = (config / "systemd/user/pm-ui.service").read_text()

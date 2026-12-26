@@ -17,15 +17,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - run: uv run python -m unittest discover -s tests
+      - run: uv run python -X utf8=0 -m unittest discover -s tests
       - run: node --test notes-site/tests/*.test.mjs
-      - run: python3 -m unittest discover -s notes-site/tests
+      - run: uv run python -m unittest discover -s notes-site/tests

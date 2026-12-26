@@ -1,8 +1,7 @@
 import os
-import shlex
-import signal
 import subprocess
 
+from pm import system
 from pm.db import DEFAULTS, get_setting
 
 TIMEOUT = 120
@@ -14,13 +13,13 @@ def command(conn) -> list[str] | None:
     if not value:
         return None
     try:
-        words = shlex.split(value)
+        words = system.split_command(value)
     except ValueError:
         words = []
     if not words or not words[0]:
         raise ValueError("llm_cmd must be a command line, like: my-llm --model small")
     words[0] = os.path.expanduser(words[0])
-    return words
+    return system.program(words)
 
 
 def available(conn) -> bool:
@@ -34,14 +33,11 @@ def _run(argv, *, input, timeout, **_):
     """subprocess.run, but the command gets its own process group and the whole group is
     stopped on a timeout or Ctrl-C, so a wrapper script's child can't hold the reply open."""
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            text=True, errors="replace", start_new_session=True)
+                            text=True, encoding="utf-8", errors="replace", **system.own_group())
     try:
         out, err = proc.communicate(input, timeout=timeout)
     except BaseException:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except OSError:
-            pass  # already gone
+        system.stop_group(proc)
         proc.communicate()
         raise
     return subprocess.CompletedProcess(argv, proc.returncode, out, err)

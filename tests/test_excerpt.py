@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from pm.system import QUIET
 from pm.excerpt import (FULL, default_pick, excerpt, kind_of, outline, page_png, split_answer,
                         split_spec)
 
@@ -197,7 +198,7 @@ class TestOutline(unittest.TestCase):
                          [(1, 0, True, True)] * 3)
         args, kwargs = calls[0]
         self.assertEqual(args, ["pdfinfo", str(pdf)])
-        self.assertEqual(kwargs, {"capture_output": True, "text": True,
+        self.assertEqual(kwargs, {"capture_output": True, "encoding": "utf-8",
                                   "errors": "replace", "timeout": 10})
 
     def test_pdf_is_capped_at_500_pages(self):

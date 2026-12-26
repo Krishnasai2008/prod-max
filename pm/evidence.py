@@ -2,6 +2,7 @@
 
 Reviews are never copied into `evidence`; later phases (tests, practice, LearnHarness) add rows with `add`.
 """
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -11,6 +12,7 @@ FACETS = ("memory", "understanding", "application")
 HALF_LIFE_DAYS = 30.0
 FULL_STRENGTH = 5.0
 MAX_LABEL = 200
+_PATHLIKE = re.compile(r"[/~]|[A-Za-z]:[\\/]|\\\\")
 
 
 @dataclass
@@ -113,10 +115,11 @@ def rate(rows: list[Row], now: datetime) -> Rate | None:
 
 def short_label(label: str) -> str:
     """notes.md#TLB for /home/me/os/notes.md#TLB; a prompt (not a path) is left alone."""
-    if not label.startswith(("/", "~")):
+    if not _PATHLIKE.match(label):
         return label
     path, sep, rest = label.partition("#")
-    return path.rstrip("/").rsplit("/", 1)[-1] + sep + rest
+    cut = r"[\\/]" if not label.startswith("/") else "/"
+    return re.split(cut, path.rstrip("\\/" if cut != "/" else "/"))[-1] + sep + rest
 
 
 def misses(conn, limit: int = 20, min_confidence: float = 0.7) -> list[Row]:

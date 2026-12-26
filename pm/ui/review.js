@@ -142,7 +142,7 @@ function bet() {
 }
 
 function pageAlt(data) {
-  const name = String(data.path ?? "").split("/").pop() || "page";
+  const name = String(data.path ?? "").split(/[\\/]/).pop() || "page";
   const page = String(data.locator ?? "").replace(/^p/, "");
   return page ? `page ${page} of ${name}` : name;
 }

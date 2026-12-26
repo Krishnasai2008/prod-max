@@ -84,13 +84,13 @@ class TestExtract(unittest.TestCase):
 
     def test_missing_pdf_command(self):
         path = self.write("x.pdf", "%PDF-1.4\n")
-        with mock.patch("pm.extract.shutil.which", return_value=None) as which:
+        with mock.patch("pm.extract.which", return_value=None) as which:
             self.assertEqual(text_of(path), "")
         which.assert_called()
 
     def test_pdf_timeout(self):
         path = self.write("x.pdf", "%PDF-1.4\n")
-        with mock.patch("pm.extract.shutil.which", return_value="/usr/bin/pdftotext"), \
+        with mock.patch("pm.extract.which", return_value="/usr/bin/pdftotext"), \
                 mock.patch("pm.extract.subprocess.Popen",
                            side_effect=subprocess.TimeoutExpired("pdftotext", 60)):
             self.assertEqual(text_of(path), "")
@@ -110,7 +110,7 @@ sys.stdout.flush()
 open({str(marker)!r}, "w").close()
 """)
         script.chmod(0o755)
-        with mock.patch("pm.extract.shutil.which", return_value=str(script)):
+        with mock.patch("pm.extract.which", return_value=str(script)):
             text = text_of(path)
         self.assertEqual(len(text), MAX_TEXT)
         self.assertFalse(marker.exists())

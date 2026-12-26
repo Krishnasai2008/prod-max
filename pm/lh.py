@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from pm import bank, evidence
+from pm import bank, evidence, system
 from pm.db import get_setting, set_setting
 from pm.study import facets, get_topic
 
@@ -195,7 +195,11 @@ def parse_session(data: dict) -> Session:
 
 def default_dir() -> Path:
     base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / "LearnHarness" / "data"
+    folder = Path(base) / "LearnHarness" / "data"
+    roaming = os.environ.get("APPDATA") if system.windows() else None  # where Windows apps usually keep their data
+    if roaming and not folder.is_dir():
+        return Path(roaming) / "LearnHarness" / "data"
+    return folder
 
 
 def data_dir(conn) -> Path | None:

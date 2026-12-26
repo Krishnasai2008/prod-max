@@ -201,7 +201,7 @@ def _sync(conn) -> list[str]:
     loaded, errors = [], []
     for f in files:
         try:
-            g = as_generator(parse(f.read_text(encoding="utf-8")))
+            g = as_generator(parse(f.read_text(encoding="utf-8-sig")))
             if g.ID in loaded:
                 raise ValueError(f"id {g.template.id!r} is already used by another file")
         except (OSError, UnicodeDecodeError, ValueError) as e:
@@ -215,7 +215,7 @@ def _sync(conn) -> list[str]:
 
 def check_file(path: Path, seeds: int = 200) -> str:
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        text = Path(path).read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as e:
         raise ValueError(str(e)) from None
     g = as_generator(parse(text))

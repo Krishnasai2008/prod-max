@@ -1,9 +1,10 @@
 import math
 import os
-import shlex
 import sqlite3
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from pm import system
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tasks(
@@ -142,7 +143,7 @@ SELECT source, ref, topic_id, ts, correct, score, confidence, dont_know, seconds
 
 def default_path() -> Path:
     env = os.environ.get("PM_DB")
-    return Path(env) if env else Path.home() / ".local/share/prod-max/pm.db"
+    return Path(env) if env else system.data_dir() / "pm.db"
 
 
 def _add_column(conn: sqlite3.Connection, table: str, column: str, decl: str) -> None:
@@ -289,12 +290,12 @@ def put_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
             is_folder = folder.is_dir()
         except (OSError, RuntimeError):
             raise ValueError("notes_dir must be a folder, like ~/prod-max/notes-site/docs") from None
-        if (value != value.strip() or not value.startswith(("/", "~/"))
+        if (value != value.strip() or not system.full_path(value)
                 or not is_folder):
             raise ValueError("notes_dir must be a folder, like ~/prod-max/notes-site/docs")
     if key == "llm_cmd" and value:
         try:
-            words = shlex.split(value)
+            words = system.split_command(value)
         except ValueError:
             words = []
         if not words:
@@ -307,9 +308,8 @@ def put_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
         if not ok:
             raise ValueError("lh_dir must be LearnHarness's data folder, the one that holds chats/")
     if key in ("watch", "watch_ignore"):
-        for part in value.split(":"):
-            if part != part.strip() or (part and not (part.startswith("/")
-                                                      or part.startswith("~/"))):
+        for part in system.split_folders(value):
+            if part != part.strip() or not system.full_path(part):
                 raise ValueError(f"{key} folders must be full paths like ~/Downloads")
     set_setting(conn, key, value)
 

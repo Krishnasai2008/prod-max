@@ -5,6 +5,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from pm.system import QUIET
+
 from pm.extract import MAX_BYTES
 
 FULL = 400
@@ -71,8 +73,8 @@ def outline(path: Path) -> list[Section]:
             raise ValueError("install poppler (pdfinfo) to list a PDF's pages")
         try:
             run = subprocess.run(
-                ["pdfinfo", str(path)], capture_output=True, text=True, errors="replace",
-                timeout=10,
+                ["pdfinfo", str(path)], capture_output=True, encoding="utf-8", errors="replace",
+                timeout=10, **QUIET,
             )
         except subprocess.TimeoutExpired:
             raise ValueError(f"can't read {path.name}") from None
@@ -155,8 +157,8 @@ def _pdf_page(path: Path, page: int) -> str:
         return f"(open {path} at page {page})"
     try:
         out = subprocess.run(
-            ["pdftotext", "-f", str(page), "-l", str(page), "-layout", str(path), "-"],
-            capture_output=True, text=True, errors="replace", timeout=20,
+            ["pdftotext", "-f", str(page), "-l", str(page), "-layout", "-enc", "UTF-8", str(path), "-"],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=20, **QUIET,
         ).stdout
     except subprocess.TimeoutExpired:
         raise ValueError(f"can't read {path.name}") from None
@@ -178,7 +180,7 @@ def page_png(path: Path, page: int, dpi: int = 110) -> bytes | None:
             run = subprocess.run(
                 ["pdftoppm", "-f", str(page), "-l", str(page), "-r", str(dpi),
                  "-png", "-singlefile", str(path), str(prefix)],
-                capture_output=True, timeout=20,
+                capture_output=True, timeout=20, **QUIET,
             )
         except subprocess.TimeoutExpired:
             raise ValueError(f"no page {page} in {path.name}") from None
@@ -196,7 +198,7 @@ def _read_text(path: Path) -> str:
     if b"\x00" in head:
         raise ValueError(f"{path.name} isn't a text file; study a PDF by page,"
                          " or a text or Markdown file")
-    return path.read_text(errors="replace")
+    return path.read_text(encoding="utf-8-sig", errors="replace")  # -sig: Windows editors may start a file with a BOM
 
 
 def excerpt(path: Path, locator: str | None, max_lines: int = 40) -> str:
