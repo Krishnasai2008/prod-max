@@ -43,7 +43,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - run: uvx ruff@0.15.1 check .
+      - run: uvx ruff@0.17.8 check .
       - run: shellcheck install.sh notes-site/build.sh scripts/smoke.sh
       - run: scripts/smoke.sh
       - name: The changelog has this version

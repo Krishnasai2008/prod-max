@@ -2,7 +2,7 @@
 # Cloudflare Pages build. Settings: build command "bash build.sh", output directory "site".
 set -euo pipefail
 # Pinned: an unpinned install takes whatever was released that morning. To upgrade, change the numbers and check the preview build.
-pip install "zensical==0.1.1" "pagefind[extended]==1.6.0"
+pip install "zensical==0.1.8" "pagefind[extended]==1.6.0"
 # The site's address, unless mkdocs.yml names your own: Cloudflare gives each build https://<id>.<project>.pages.dev
 if [[ "${CF_PAGES_URL:-}" =~ ^https://[^./]+\.([^./]+\.pages\.dev)$ ]]; then
   sed -i "s|https://your-site\.pages\.dev/|https://${BASH_REMATCH[1]}/|" mkdocs.yml
