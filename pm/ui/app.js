@@ -176,12 +176,16 @@ const draftFields = (form) => [...form.elements].filter((field) =>
   field.name && !field.disabled && ["INPUT", "TEXTAREA", "SELECT"].includes(field.tagName)
   && !["password", "file"].includes(field.type) && !field.multiple);
 
-/** Remember what is typed but not sent, except in the form that was just sent. */
-function keepDrafts(sent = "") {
+let drawn = ""; // the route whose forms are on the page
+let sentForm = ""; // the form whose sending caused this redraw: it starts empty again
+
+/** Remember what is typed but not sent. */
+function keepDrafts() {
+  if (drawn !== route) return;
   const kept = {};
   for (const form of draftForms()) {
     const key = formKey(form);
-    if (key === sent) continue;
+    if (key === sentForm) continue;
     const typed = draftFields(form)
       .map((field, index) => ({ index, name: field.name, value: isChoice(field) ? field.checked : field.value, field }))
       .filter(({ field, value }) => {
@@ -193,9 +197,11 @@ function keepDrafts(sent = "") {
     if (typed.length) kept[key] = typed;
   }
   drafts[route] = kept;
+  sentForm = "";
 }
 
 function restoreDrafts() {
+  dirty = false;
   const kept = drafts[route] ?? {};
   for (const form of draftForms()) {
     const fields = draftFields(form);
@@ -206,9 +212,9 @@ function restoreDrafts() {
       else field.value = value;
       const fold = field.closest("details");
       if (fold) fold.open = true;
+      dirty = true;
     }
   }
-  dirty = !formClean();
 }
 
 /** How to find the focused control again after the screen is redrawn. */
@@ -236,6 +242,8 @@ function restoreFocus(mark, wasOpen) {
 
 function renderScreen() {
   const screen = screens[route] ?? screens.today;
+  keepDrafts();
+  drawn = "";
   if (loadFailed) {
     screenEl.innerHTML =
       `<div class="card" role="alert"><p>Couldn't load this screen: ${esc(loadFailed)}</p>` +
@@ -250,6 +258,7 @@ function renderScreen() {
   for (const el of screenEl.querySelectorAll("details[data-keep]")) {
     if (folds.has(el.dataset.keep)) el.open = folds.get(el.dataset.keep);
   }
+  drawn = route;
   restoreDrafts();
   updateElapsed();
   if (typeof screen.after === "function") screen.after(screenEl);
@@ -389,7 +398,7 @@ async function run(action, data, sent) {
   liveTimers.clear();
   try {
     await action(data, context());
-    keepDrafts(sent);
+    if (sent) sentForm = sent;
     dirty = false;
     renderedKey = "";
     await reload();
@@ -648,7 +657,8 @@ async function showScreen() {
 window.addEventListener("hashchange", async () => {
   for (const timer of liveTimers.values()) clearTimeout(timer);
   liveTimers.clear();
-  if (!loadFailed) keepDrafts();
+  keepDrafts();
+  drawn = "";
   route = routeOf(location.hash);
   dirty = false;
   extra = {};
