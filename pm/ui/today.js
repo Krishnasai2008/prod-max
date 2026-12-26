@@ -71,7 +71,7 @@ function timer(state) {
         `</div>`
       );
     }
-    return `<div class="card"><p class="muted">nothing to do — <a href="#/tasks">add a task</a></p></div>`;
+    return `<div class="card"><p class="muted">nothing to do: <a href="#/tasks">add a task</a></p></div>`;
   }
 
   const task = findTask(state, running.task_id);
@@ -246,8 +246,41 @@ function studyCard(state) {
   return `<section class="card study-card"><h2>Study</h2><ul>${rows.map((r) => `<li>${r}</li>`).join("")}</ul></section>`;
 }
 
+const PEAKS = [["09-12", "in the morning"], ["13-16", "in the afternoon"], ["19-22", "in the evening"]];
+
+function welcome(state) {
+  const hours = Number(state.today?.cap_min ?? 240) / 60;
+  const peak = state.today?.peak ?? "09-12";
+  const options = PEAKS.some(([value]) => value === peak) ? PEAKS : [[peak, peak], ...PEAKS];
+  return (
+    `<form data-act="begin" class="card welcome">` +
+    `<h2>Welcome to pm</h2>` +
+    `<p class="muted">It learns how long things really take you, and warns you before a deadline is in danger. Two questions and your first task are enough to begin.</p>` +
+    `<div class="fields">` +
+    `<div class="field"><label for="begin-hours">Hours of focused work you really get in a day</label>` +
+    `<input id="begin-hours" name="hours_per_day" type="number" min="0.5" max="16" step="0.5" required value="${esc(hours)}"></div>` +
+    `<div class="field"><label for="begin-peak">I work best</label>` +
+    `<select id="begin-peak" name="peak">` +
+    options.map(([value, label]) => `<option value="${esc(value)}"${value === peak ? " selected" : ""}>${esc(label)}</option>`).join("") +
+    `</select></div>` +
+    `</div>` +
+    `<div class="field"><label for="begin-title">Something you have to finish</label>` +
+    `<input id="begin-title" name="title" required maxlength="200" placeholder="Maths problem set 3"></div>` +
+    `<div class="fields">` +
+    `<div class="field"><label for="begin-est">Your honest guess of how long it takes</label>` +
+    `<input id="begin-est" name="est" required placeholder="2h, 90m or 1h30m"></div>` +
+    `<div class="field"><label for="begin-due">Due (optional)</label>` +
+    `<input id="begin-due" name="due" type="date"></div>` +
+    `</div>` +
+    `<button type="submit" class="btn btn-primary">Plan my day</button>` +
+    `<p class="muted">Then: <a href="#/study">flashcards from your notes</a>, <a href="#/files">search your downloads</a>, <a href="#/settings">all settings</a>.</p>` +
+    `</form>`
+  );
+}
+
 export function html(state) {
   if (!state) return "";
+  if (state.fresh) return welcome(state);
   return timer(state) + studyCard(state) + energyCard(state) + meter(state) + plan(state);
 }
 
@@ -258,6 +291,15 @@ export function warnLong(answer, ctx) {
 }
 
 export const actions = {
+  async begin(data, ctx) {
+    for (const key of ["hours_per_day", "peak"]) {
+      await ctx.api("POST", "/api/settings", { key, value: data[key] });
+    }
+    const task = { title: data.title, est: data.est };
+    if (data.due) task.due = data.due;
+    await ctx.api("POST", "/api/tasks", task);
+  },
+
   async start(data, ctx) {
     const answer = await ctx.api("POST", `/api/tasks/${data.id}/start`, { open: true });
     const opened = Number(answer?.opened ?? 0);
@@ -310,6 +352,6 @@ export const actions = {
 
   async done(data, ctx) {
     await ctx.api("POST", `/api/tasks/${data.id}/done`, undefined);
-    ctx.toast?.(`#${data.id} done (undo: pm reopen ${data.id})`);
+    ctx.toast?.(`#${data.id} done`, { label: "Undo", act: "reopen", id: String(data.id) });
   },
 };

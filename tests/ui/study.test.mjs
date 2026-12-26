@@ -135,7 +135,7 @@ test("editTopic opens the row and cancel closes it", async () => {
   actions.editTopic({ id: "1" });
   let out = withStudy(STUDY);
   assert.ok(out.includes('<form data-act="saveTopic" data-id="1"'));
-  assert.ok(out.includes('name="exam" value="2026-12-01"'));
+  assert.ok(out.includes('name="exam" type="date" value="2026-12-01"'));
   assert.ok(out.includes('name="weight" type="number" step="any" min="0.1" required value="2"'));
   actions.cancel();
   out = withStudy(STUDY);

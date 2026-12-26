@@ -267,3 +267,28 @@ test("copyOpening fetches the message and copies it", async () => {
     else delete globalThis.navigator;
   }
 });
+
+test("a new user gets two questions and a first task instead of an empty screen", async () => {
+  const fresh = { ...STATE, fresh: true, running: null, tasks: [], today: { ...STATE.today, plan: [], peak: "10-13" } };
+  const out = html(fresh);
+  assert.ok(out.includes("Welcome to pm"));
+  assert.ok(out.includes('name="hours_per_day" type="number" min="0.5" max="16" step="0.5" required value="4"'));
+  assert.ok(out.includes('<option value="10-13" selected>'));
+  assert.ok(!html({ ...fresh, fresh: false }).includes("Welcome to pm"));
+  const calls = [];
+  await actions.begin(
+    { hours_per_day: "5", peak: "19-22", title: "Lab", est: "2h", due: "" },
+    { api: async (...args) => calls.push(args) },
+  );
+  assert.deepEqual(calls, [
+    ["POST", "/api/settings", { key: "hours_per_day", value: "5" }],
+    ["POST", "/api/settings", { key: "peak", value: "19-22" }],
+    ["POST", "/api/tasks", { title: "Lab", est: "2h" }],
+  ]);
+});
+
+test("done offers an undo", async () => {
+  const toasts = [];
+  await actions.done({ id: "3" }, { api: async () => ({}), toast: (...args) => toasts.push(args) });
+  assert.deepEqual(toasts, [["#3 done", { label: "Undo", act: "reopen", id: "3" }]]);
+});

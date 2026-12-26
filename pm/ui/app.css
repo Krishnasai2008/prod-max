@@ -83,6 +83,49 @@ header {
   transition: background 150ms ease, color 150ms ease;
 }
 
+#more {
+  position: relative;
+}
+
+#more summary {
+  padding: 6px 12px;
+  border-radius: 999px;
+  color: var(--c-muted);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+#more summary::-webkit-details-marker {
+  display: none;
+}
+
+#more summary::after {
+  content: " ▾";
+}
+
+#more summary:hover,
+#more.current summary {
+  background: var(--c-surface);
+}
+
+#more.current summary {
+  color: var(--c-text);
+}
+
+#more .menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  min-width: 11rem;
+  padding: 6px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  background: var(--c-bg);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+}
+
 #nav a:hover {
   background: var(--c-surface);
 }
@@ -410,8 +453,9 @@ dialog h2 {
   bottom: 18px;
   z-index: 30;
   max-width: min(90vw, 420px);
+  width: max-content;
   padding: 9px 14px;
-  border-radius: 999px;
+  border-radius: 18px;
   background: var(--c-text);
   color: var(--c-bg);
   opacity: 0;
@@ -422,6 +466,12 @@ dialog h2 {
 
 #toast:not(:empty) {
   opacity: 1;
+}
+
+#toast button {
+  margin-left: 12px;
+  color: var(--c-text);
+  pointer-events: auto;
 }
 
 :focus-visible {
@@ -451,17 +501,45 @@ dialog h2 {
     bottom: 0;
     left: 0;
     z-index: 20;
-    justify-content: flex-start;
-    overflow-x: auto; /* nine screens don't fit a phone's width */
     padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--c-border);
     background: var(--c-surface);
   }
 
-  #nav a {
-    flex: 1 0 auto;
-    padding: 10px 12px;
+  #nav > a,
+  #more {
+    flex: 1 1 auto;
     text-align: center;
+  }
+
+  #nav > a,
+  #more summary {
+    padding: 10px 6px;
+    font-size: 0.95rem;
+  }
+
+  @media (max-width: 360px) {
+    #nav > a,
+    #more summary {
+      padding: 10px 2px;
+      font-size: 0.85rem;
+    }
+  }
+
+  #nav .menu a {
+    padding: 12px 14px;
+    text-align: left;
+  }
+
+  #more .menu {
+    top: auto;
+    right: 0;
+    bottom: calc(100% + 12px);
+    left: auto;
+  }
+
+  .task-title {
+    font-weight: 600;
   }
 
   main {
@@ -902,4 +980,53 @@ svg text {
 /* field labels start with a capital, like buttons and headings */
 label::first-letter {
   text-transform: uppercase;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0 16px;
+  align-items: end;
+}
+
+.welcome h2 {
+  font-size: 1.3rem;
+}
+
+summary {
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.settings summary {
+  margin-bottom: 0;
+}
+
+.settings {
+  display: grid;
+  gap: 16px;
+}
+
+.settings > p {
+  margin: 0;
+}
+
+.settings summary h2 {
+  display: inline-block;
+  margin: 0 8px 0 4px;
+}
+
+.settings details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.settings form + form {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--c-border);
+}
+
+.hint {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
 }

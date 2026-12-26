@@ -99,7 +99,7 @@ written = 0
 folders = [DOCS] + sorted(p for p in DOCS.rglob("*") if p.is_dir())
 for folder in folders:
     rel = folder.relative_to(DOCS).parts
-    if any(part.startswith(".") or part in SKIP for part in rel) or not notes_in(folder, True):
+    if any(part.startswith(".") or part in SKIP for part in rel) or (folder != DOCS and not notes_in(folder, True)):
         continue
     index = folder / "index.md"
     if (folder / "README.md").exists():
@@ -139,6 +139,14 @@ for folder in folders:
         lines += ["## Notes", "", '<div class="grid cards compact" markdown>', ""]
         lines += [f"-   :material-file-document-outline: [{title_of(f)}]({link(prefix + f.name)})" for f in notes]
         lines += ["", "</div>", ""]
+
+    if folder == DOCS and not any(f.relative_to(DOCS).parts[0] != "example" for f in notes_in(DOCS, True)):
+        lines += ["## Add your first note", "",
+                  "1. In your copy of the repository on GitHub, open `notes-site/docs` and choose **Add file → Create new file**.",
+                  "2. Name it `subject/topic.md`, like `physics/waves.md`. Typing the `/` makes the folder.",
+                  "3. Start with a title line, `# Waves`, write below it in Markdown, and choose **Commit changes**.",
+                  "", "The site rebuilds by itself in a minute or two, and each top-level folder shows up here as a subject. "
+                  "This help goes away with your first note.", ""]
 
     if folder == DOCS:  # study stats (javascripts/today.js), then "Recently added" last, both folded away until clicked
         lines += ['<div class="study-stats"></div>', ""]

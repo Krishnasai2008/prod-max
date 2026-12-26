@@ -6,11 +6,12 @@ from pm.units import fmt_duration, parse_due, parse_duration
 
 class TestUnits(unittest.TestCase):
     def test_parse_duration(self):
-        for s, m in [("90m", 90), ("4h", 240), ("1h30m", 90), ("2.5h", 150)]:
+        for s, m in [("90m", 90), ("4h", 240), ("1h30m", 90), ("2.5h", 150), ("2 hrs", 120), ("2 Hours", 120),
+                     ("90 min", 90), ("1 hour 30 minutes", 90), ("1h 30m", 90), ("1.5 hr", 90)]:
             self.assertEqual(parse_duration(s), m)
 
     def test_parse_duration_rejects(self):
-        for s in ["4", "2.5", "", "0m", "-1h", "abc", "3x", "20261120", "1001h", "9" * 400]:
+        for s in ["4", "2.5", "", "0m", "-1h", "abc", "h", "m", " ", "2 days", "30m 1h", "3x", "20261120", "1001h", "9" * 400]:
             with self.assertRaises(ValueError):
                 parse_duration(s)
 

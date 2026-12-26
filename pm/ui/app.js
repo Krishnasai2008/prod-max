@@ -35,6 +35,7 @@ const ROUTE_KEYS = {
 const screenEl = document.querySelector("#screen");
 const headerEl = document.querySelector("header");
 const navEl = document.querySelector("#nav");
+const moreEl = document.querySelector("#more");
 const chipEl = document.querySelector("#timer-chip");
 const crunchEl = document.querySelector("#crunch");
 const reviewsEl = document.querySelector("#reviews");
@@ -55,6 +56,10 @@ let busySince = 0;
 let loadFailed = ""; // why the screen's own data couldn't be loaded; shown in place of the screen
 
 const shared = {
+  async reopen({ id }, context) {
+    await context.api("POST", `/api/tasks/${id}/reopen`);
+    context.toast(`#${id} is open again`);
+  },
   async reload() {}, // the error panel's button: every action ends by loading again
   async stop(_data, context) {
     warnLong(await context.api("POST", "/api/stop"), context);
@@ -142,6 +147,10 @@ function renderNav() {
       link.removeAttribute("aria-current");
     }
   }
+  const inside = moreEl.querySelector('[aria-current="page"]');
+  moreEl.querySelector("summary").textContent = inside ? inside.textContent : "More";
+  moreEl.classList.toggle("current", !!inside);
+  moreEl.open = false;
 }
 
 function renderScreen() {
@@ -152,7 +161,12 @@ function renderScreen() {
       `<button type="button" class="btn" data-act="reload">Try again</button></div>`;
     return;
   }
+  // a section the person opened or closed stays that way when fresh data redraws the screen
+  const folds = new Map([...screenEl.querySelectorAll("details[data-keep]")].map((el) => [el.dataset.keep, el.open]));
   screenEl.innerHTML = screen.html(state, extra);
+  for (const el of screenEl.querySelectorAll("details[data-keep]")) {
+    if (folds.has(el.dataset.keep)) el.open = folds.get(el.dataset.keep);
+  }
   updateElapsed();
   if (typeof screen.after === "function") screen.after(screenEl);
 }
@@ -219,12 +233,27 @@ async function refresh() {
   }
 }
 
-function toast(message) {
+// undo: { label, act, ...data }, a button that runs a shared action
+function toast(message, undo) {
   toastEl.textContent = String(message ?? "");
+  if (undo) {
+    const { label, act, ...data } = undo;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn btn-small";
+    button.textContent = label;
+    button.addEventListener("click", () => {
+      toastEl.textContent = "";
+      run(shared[act], data);
+    });
+    toastEl.append(button);
+  }
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toastEl.textContent = "";
-  }, 4000);
+  const hide = () => {
+    if (busy) toastTimer = setTimeout(hide, 500); // "testing…" stays until there is an answer
+    else toastEl.textContent = "";
+  };
+  toastTimer = setTimeout(hide, undo ? 10000 : 5000);
 }
 
 function go(name) {
@@ -298,7 +327,7 @@ screenEl.addEventListener("submit", (event) => {
   event.preventDefault();
   const action = actionFor(form.dataset.act);
   if (!action) return;
-  const formData = new FormData(form);
+  const formData = new FormData(form, event.submitter);
   const data = { ...form.dataset, ...Object.fromEntries(formData) };
   for (const select of form.querySelectorAll("select[multiple]")) {
     data[select.name] = formData.getAll(select.name);
@@ -357,7 +386,7 @@ addstudyEl.addEventListener("close", () => {
 
 function formClean() {
   const texts = screenEl.querySelectorAll(
-    'input:not([type]):not([data-act]), input[type="text"]:not([data-act]), input[type="search"]:not([data-act]), input[type="number"]:not([data-act]), input[type="date"]:not([data-act]), input[type="range"]:not([data-act]), textarea:not([data-act])',
+    'input:not([type]):not([data-act]), input[type="text"]:not([data-act]), input[type="search"]:not([data-act]), input[type="number"]:not([data-act]), input[type="date"]:not([data-act]), input[type="password"]:not([data-act]), input[type="range"]:not([data-act]), textarea:not([data-act])',
   );
   const choices = screenEl.querySelectorAll(
     'input[type="radio"]:not([data-act]), input[type="checkbox"]:not([data-act])',
@@ -437,6 +466,11 @@ headerEl.addEventListener("click", (event) => {
   run(action, { ...trigger.dataset });
 });
 
+document.addEventListener("click", (event) => {
+  // the menu closes on a click outside it, and on the screen already shown (no hashchange comes for that one)
+  if (moreEl.open && (!moreEl.contains(event.target) || event.target.closest("a"))) moreEl.open = false;
+});
+
 document.addEventListener("keydown", (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (!document.querySelector("dialog[open]")) {
@@ -457,6 +491,10 @@ document.addEventListener("keydown", (event) => {
     }
   }
   if (event.key === "Escape") {
+    if (moreEl.open) {
+      moreEl.open = false;
+      moreEl.querySelector("summary").focus();
+    }
     if (helpEl.open) helpEl.close();
     return;
   }

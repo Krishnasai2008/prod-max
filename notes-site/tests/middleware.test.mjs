@@ -194,3 +194,18 @@ test("with no scoreboard login set, the site login still plays and everything el
   assert.equal((await call("/poe/", { as: null })).status, 401);
   assert.equal(map.get("backup:u"), "{}");
 });
+
+test("without a login, a browser gets the missing steps and pm a short reason; no value is ever shown", async () => {
+  const ask = (env, accept) => onRequest({
+    request: new Request("https://x.dev/", { headers: { Accept: accept } }), next: () => new Response("notes"), env });
+  const page = await ask({ SITE_USER: "secret-name", BACKUP: {} }, "text/html,*/*");
+  const html = await page.text();
+  assert.equal(page.status, 503);
+  assert.match(page.headers.get("Content-Type"), /text\/html/);
+  assert.ok(html.includes("add <code>SITE_PASSWORD</code>") && !html.includes("<code>SITE_USER</code>"));
+  assert.ok(html.includes("✓ Link the storage"));
+  assert.ok(!html.includes("secret-name"));
+  assert.ok((await (await ask({}, "text/html")).text()).includes("○ Link the storage"));
+  const plain = await ask({}, "*/*");
+  assert.equal(await plain.text(), "Site login is not configured yet.");
+});

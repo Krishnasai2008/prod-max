@@ -21,16 +21,21 @@
       <a href="#/review" data-route="review">Review</a>
       <a href="#/study" data-route="study">Study</a>
       <a href="#/risk" data-route="risk">Risk</a>
-      <a href="#/stats" data-route="stats">Stats</a>
-      <a href="#/bugs" data-route="bugs">Bugs</a>
-      <a href="#/files" data-route="files">Files</a>
-      <a href="#/settings" data-route="settings">Settings</a>
-      <a href="#/exam" data-route="exam">Exam</a>
-      <a href="#/practice" data-route="practice">Practice</a>
-      <a href="#/versus" data-route="versus">Versus</a>
+      <details id="more">
+        <summary>More</summary>
+        <div class="menu">
+          <a href="#/files" data-route="files">Files</a>
+          <a href="#/practice" data-route="practice">Practice</a>
+          <a href="#/exam" data-route="exam">Exam</a>
+          <a href="#/stats" data-route="stats">Stats</a>
+          <a href="#/bugs" data-route="bugs">Bugs</a>
+          <a href="#/versus" data-route="versus">Versus</a>
+          <a href="#/settings" data-route="settings">Settings</a>
+        </div>
+      </details>
     </nav>
     <div class="badges">
-      <span id="crunch" class="badge" hidden></span>
+      <span id="crunch" class="badge" title="the chance that any deadline slips" hidden></span>
       <span id="reviews" class="badge" hidden></span>
     </div>
     <div id="timer-chip" class="chip" hidden></div>

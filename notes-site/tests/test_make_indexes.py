@@ -33,6 +33,21 @@ class TestPages(unittest.TestCase):
             self.assertIn('<div class="study-today"></div>\n\n<div class="study-plan"></div>\n', home)
             self.assertNotIn("study-plan", (docs / "poe" / "index.md").read_text())
 
+    def home(self, *notes):
+        with tempfile.TemporaryDirectory() as tmp:
+            docs = Path(tmp, "docs")
+            docs.mkdir()
+            for note in notes:
+                (docs / note).parent.mkdir(parents=True, exist_ok=True)
+                (docs / note).write_text("# A\n")
+            subprocess.run([sys.executable, str(SCRIPT)], cwd=tmp, check=True, capture_output=True)
+            return (docs / "index.md").read_text(encoding="utf-8")
+
+    def test_a_new_site_says_how_to_add_a_note(self):
+        self.assertIn("## Add your first note", self.home("example/a.md"))
+        self.assertIn("## Add your first note", self.home())  # even with nothing in docs/ there is a home page
+        self.assertNotIn("Add your first note", self.home("example/a.md", "physics/waves.md"))
+
 
 if __name__ == "__main__":
     unittest.main()

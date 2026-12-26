@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from pm import agent, bank, generators, lh, mock, practice, spot, stats, suggest, system, templates, tutor, versus
+from pm import agent, bank, generators, lh, login, mock, practice, spot, stats, suggest, system, templates, tutor, versus
 from pm.bugs import (episodes as bug_episodes, get_episode, runs as bug_runs, set_tags,
                      summary as bug_summary)
 from pm.calibrate import posteriors
@@ -30,13 +30,14 @@ from pm.study import (add_items, add_topic, calibration, calibration_sources, ed
                       facets, gap, get_item, get_topic, held, locator_topics, new_cap, next_topic,
                       preview, queue, rank, ready_courses, record_review, suspend, topic_counts, topics,
                       suspended_items, track_file, untrack_file, utc)
-from pm.tasks import (LONG_SESSION_MIN, add_task, done, drop_task, edit_task, finished_ratios,
-                      finished_tasks, last_note, log_time, open_tasks, rate_session, running_session,
+from pm.tasks import (LONG_SESSION_MIN, add_task, closed_tasks, done, drop_task, edit_task, finished_ratios,
+                      finished_tasks, last_note, log_time, open_tasks, rate_session, reopen, running_session,
                       start, stop, unrated)
 from pm.today import plan_day
 from pm.units import parse_due, parse_duration
 
-OPERATIONS = ("edit", "start", "log", "done", "drop")
+OPERATIONS = ("edit", "start", "log", "done", "drop", "reopen")
+SITES = ("notes_url", "versus_url")  # settings that are a site with a login
 _CACHE: dict[tuple, tuple] = {}
 _CACHE_LOCK = threading.Lock()
 _CACHE_MAX = 16
@@ -923,9 +924,47 @@ def _settings(conn) -> dict:
     file = row["file"] if row is not None else ""
     return {
         "values": settings(conn),
+        "separator": ";" if system.windows() else ":",
+        "logins": {key: login.saved_user(url, _netrc()) if (url := get_setting(conn, key, "")).startswith("https://") else None
+                   for key in SITES},
         "db": system.short(Path(file)) if file else ":memory:",
         "files": conn.execute("SELECT COUNT(*) FROM files").fetchone()[0],
     }
+
+
+def _netrc() -> Path | None:
+    path = os.environ.get("PM_NETRC")
+    return Path(path) if path else None
+
+
+def _site(conn, body: dict) -> tuple[str, bool]:
+    """The address of the site a request names, and whether it is only a scoreboard."""
+    key = body.get("site")
+    if key not in SITES:
+        raise ValueError("site must be notes_url or versus_url")
+    url = get_setting(conn, key, "")
+    if not url:
+        raise ValueError("save the site's address first")
+    return url, key == "versus_url"
+
+
+def _login(conn, body: dict) -> dict:
+    url, scoreboard = _site(conn, body)
+    user, password = body.get("user"), body.get("password")
+    if not isinstance(user, str) or not isinstance(password, str):
+        raise ValueError("give a user name and a password")
+    login.save(url, user.strip(), password, _netrc())
+    login.check(url, _netrc(), scoreboard)
+    return {"ok": True}
+
+
+def _check(conn, body: dict) -> dict:
+    """Try a setting for real: the model answers, or the site takes the saved login."""
+    if body.get("site") == "llm_cmd":
+        return {"reply": ask(conn, "Reply with just the word: ok", timeout=90)[:200]}
+    url, scoreboard = _site(conn, body)
+    login.check(url, _netrc(), scoreboard)
+    return {"ok": True}
 
 
 def _file_hit(hit) -> dict:
@@ -973,6 +1012,7 @@ def state(conn, now: datetime) -> dict:
         finished = finished_tasks(conn)
         return {
             "now": now.isoformat(timespec="seconds"),
+            "fresh": not (tasks or closed_tasks(conn, 1) or topics(conn)),
             "running": running,
             "tasks": [
                 {
@@ -1037,6 +1077,8 @@ def _allowed(parts: list[str]) -> str | None:
             return "POST"
         case ["api", "spot", "next"]:
             return "GET"
+        case ["api", "settings", action] if action in ("check", "login"):
+            return "POST"
         case ["api", "spots", spot_id, "answer"]:
             return "POST" if spot_id.isdigit() else None
         case ["api", "tasks", task_id, "links"]:
@@ -1091,8 +1133,7 @@ def _versus_sync(conn, now: datetime) -> dict:
     url = get_setting(conn, "versus_url", "")
     if not url:
         raise ValueError("set the scoreboard address in Settings first")
-    netrc_path = os.environ.get("PM_NETRC")
-    netrc = Path(netrc_path) if netrc_path else None
+    netrc = _netrc()
     versus.sync(conn, now, url, netrc)
     # the site's Versus box shows what was last pushed, which the daemon does hourly: send the fresh board now.
     # site: "" with no notes site, "updated", or why the push failed (the sync itself still worked)
@@ -1137,6 +1178,10 @@ def handle(conn, method: str, path: str, query: dict[str, str], body: dict,
             case ("POST", ["api", "settings"]):
                 put_setting(conn, body.get("key"), body.get("value"))
                 return 200, {}
+            case ("POST", ["api", "settings", "check"]):
+                return 200, _check(conn, body)
+            case ("POST", ["api", "settings", "login"]):
+                return 200, _login(conn, body)
             case ("GET", ["api", "files"]):
                 return 200, _files(conn, query)
             case ("POST", ["api", "files", file_id, "open"]):
@@ -1264,6 +1309,9 @@ def handle(conn, method: str, path: str, query: dict[str, str], body: dict,
                 return 200, {}
             case ("POST", ["api", "tasks", task_id, "drop"]):
                 drop_task(conn, _task_id(task_id), now)
+                return 200, {}
+            case ("POST", ["api", "tasks", task_id, "reopen"]):
+                reopen(conn, _task_id(task_id), now)
                 return 200, {}
             case ("POST", ["api", "stop"]):
                 return 200, _stop(conn, body, now)

@@ -15,7 +15,7 @@ const PLAN_APP = "http://127.0.0.1:8321/";  // pm ui on this computer; hidden on
 const planAgo = age => age < 60e3 ? "just now" : age < 48 * H ? fmt(age) + " ago" : days(Math.floor(age / (24 * H))) + " ago";
 const planDate = iso => { const [, m, d] = String(iso).split("-").map(Number); return PLAN_MONTHS[m - 1] ? `${d} ${PLAN_MONTHS[m - 1]}` : txt(iso); };
 const planLink = url => typeof url === "string" && url.startsWith("/") && !url.startsWith("//");  // a page of this site, nothing else
-const planMinutes = s => { const v = String(s ?? "").trim(); const m = /^(?:(\d+(?:\.\d+)?)h)?(?:(\d+)m)?$/.exec(v);
+const planMinutes = s => { const v = String(s ?? "").trim(); const m = /^(?:(\d+(?:\.\d+)?)\s*(?:h|hrs?|hours?))?\s*(?:(\d+)\s*(?:m|mins?|minutes?))?$/i.exec(v);
   if (v.length > 20) return 0;  // pm's parse_duration: a unit is required (a bare 90 is refused), whole minutes, at most 1000h
   return v && m ? Math.round(Number(m[1] ?? 0) * 60) + Number(m[2] ?? 0) : 0; };
 
@@ -121,7 +121,7 @@ function planHtml(pm, now, local = [], msg = "") {
   html += `<form class="plan-form plan-add" data-plan="add">`
     + `<input name="title" maxlength="200" placeholder="New task for pm" aria-label="New task for pm"${off}>`
     + `<input name="est" placeholder="1h" size="5" aria-label="Estimate"${off}>`
-    + `<input name="due" placeholder="+3 or 2026-11-20" size="12" aria-label="Due (optional)"${off}>`
+    + `<input name="due" type="date" aria-label="Due (optional)"${off}>`
     + `<button type="submit" class="plan-btn"${off}>Add to pm</button></form>`;
   if (full) html += hint(`Your laptop hasn't picked up the last ${PLAN_WAIT_MAX} entries yet. Reload once it has.`);
   html += `<p class="plan-msg study-hint" role="status">${txt(msg)}</p>`;
@@ -130,6 +130,22 @@ function planHtml(pm, now, local = [], msg = "") {
     `<li>Your laptop said: ${txt(e.error)} <button type="button" class="plan-btn" data-plan="dismiss" data-id="${txt(e.id)}">dismiss</button></li>`).join("") + `</ul>`;
   html += `<p class="plan-app study-hint"><a href="${PLAN_APP}" target="_blank" rel="noopener">Open the pm app</a> (on the laptop, while pm ui runs)</p>`;
   return html;
+}
+
+// ---------- before pm has ever pushed ----------
+const PLAN_NO_PM = "study.nopm";  // "I don't use pm" was clicked in this browser
+
+function planSetup(status, origin) {  // what is still missing: the storage (503 from the middleware), or the first push
+  if (status === 503) {
+    return hint("This site has no storage yet, so progress, to-dos and study time stay on this device only.")
+      + `<ol><li>In the Cloudflare dashboard: Workers &amp; Pages → KV → Create a namespace.</li>`
+      + `<li>Your Pages project → Settings → Bindings → Add → KV namespace, variable name <code>BACKUP</code>.</li>`
+      + `<li>Deployments → the latest one → Retry deployment.</li></ol>`;
+  }
+  return hint("Your plan, reviews and stats show up here once pm on your computer is connected. In a terminal:")
+    + `<pre><code>pm set notes_url ${txt(origin)}\npm login\npm stats --push</code></pre>`
+    + hint(`No pm yet? <a href="https://github.com/Krishnasai2008/prod-max#install" target="_blank" rel="noopener">Install it</a>. `
+      + `<button type="button" class="plan-btn" data-plan="nopm">I don't use pm</button>`);
 }
 
 // ---------- page hook ----------
@@ -154,7 +170,15 @@ async function pmHomePage() {
   const res = await fetch("/api/pm", { cache: "no-store" }).catch(() => null);
   const pm = res?.ok ? await res.json().catch(() => null) : null;
   if (!slot.isConnected) return;  // the reader already moved on to another page
-  if (pm?.version !== 1) { slot.remove(); return; }  // no pm on this login (or an unknown format): no box at all
+  if (pm?.version !== 1) {
+    const missing = res?.status === 503 || (res?.ok && pm === null && !load(PLAN_NO_PM, false));
+    if (!missing) { slot.remove(); return; }  // offline, an unknown format, or a reader without pm: no box at all
+    const box = foldOut(slot, "plan", true);
+    box.querySelector("summary").textContent = res.status === 503 ? "One step left: storage" : "Connect pm";
+    box.insertAdjacentHTML("beforeend", `<div class="plan-body">${planSetup(res.status, location.origin)}</div>`);
+    box.querySelector('[data-plan="nopm"]')?.addEventListener("click", () => { save(PLAN_NO_PM, true); box.remove(); });
+    return;
+  }
   if (typeof statsRepaint === "function") statsRepaint(pm);  // today.js: the streak box counts pm's combined minutes too
   const box = foldOut(slot, "plan", true);
   box.querySelector("summary").innerHTML = planSummary(pm, new Date());

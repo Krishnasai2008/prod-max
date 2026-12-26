@@ -1,6 +1,7 @@
 site_name: My Notes
 site_description: Personal study notes
-# Needed for instant (no-reload) page switching. Replace with your real address:
+# Needed for instant (no-reload) page switching. build.sh fills in your pages.dev address;
+# with a domain of your own, put it here:
 site_url: https://your-site.pages.dev/
 
 docs_dir: docs

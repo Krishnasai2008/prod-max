@@ -39,8 +39,10 @@ function addForm() {
       </div>
       <div class="field">
         <label for="add-due">due</label>
-        <input id="add-due" name="due" placeholder="2026-11-20 or +3">
+        <input id="add-due" name="due" type="date">
       </div>
+      <details data-keep="add-more">
+      <summary>course, kind, first step…</summary>
       <div class="field">
         <label for="add-course">course</label>
         <input id="add-course" name="course" list="courses" autocomplete="off">
@@ -54,6 +56,7 @@ function addForm() {
         <label for="add-first">first step</label>
         <input id="add-first" name="first" placeholder="a tiny first step">
       </div>
+      </details>
       <button class="btn btn-primary" type="submit">Add</button>
     </form>`;
 }
@@ -77,14 +80,14 @@ function taskRow(task, todayIso) {
     : "—";
   return `
         <tr${running ? ' class="running"' : ""}>
-          <td>${esc(task.title)}</td>
-          <td>${course}</td>
-          <td>${kind}</td>
-          <td>${esc(task.energy)}</td>
-          <td>${esc(fmtMin(task.logged_min))} / ${esc(fmtMin(task.est_min))}</td>
-          <td>${due}</td>
+          <td class="task-title">${esc(task.title)}</td>
+          <td data-label="course">${course}</td>
+          <td data-label="kind">${kind}</td>
+          <td data-label="energy">${esc(task.energy)}</td>
+          <td data-label="logged / estimate">${esc(fmtMin(task.logged_min))} / ${esc(fmtMin(task.est_min))}</td>
+          <td data-label="due">${due}</td>
           <td>${late}</td>
-          <td>${startBy}</td>
+          <td data-label="start by">${startBy}</td>
           <td>
             <div class="row">
               ${start}
@@ -150,7 +153,7 @@ function editRow(task) {
               </div>
               <div class="field">
                 <label for="edit-due-${id}">due</label>
-                <input id="edit-due-${id}" name="due" value="${esc(task.due)}" placeholder="2026-11-20 or +3">
+                <input id="edit-due-${id}" name="due" type="date" value="${esc(task.due)}">
               </div>
               <div class="field">
                 <label for="edit-course-${id}">course</label>
@@ -292,7 +295,7 @@ export const actions = {
 
   async done(data, ctx) {
     await ctx.api("POST", `/api/tasks/${data.id}/done`);
-    ctx.toast?.(`#${data.id} done (undo: pm reopen ${data.id})`);
+    ctx.toast?.(`#${data.id} done`, { label: "Undo", act: "reopen", id: String(data.id) });
   },
 
   async drop(data, ctx) {
@@ -301,5 +304,6 @@ export const actions = {
     const title = task ? task.title : "";
     if (!ctx.confirm(`Drop #${id} ${title}? Its logged time is kept.`)) return;
     await ctx.api("POST", `/api/tasks/${id}/drop`);
+    ctx.toast?.(`#${id} dropped`, { label: "Undo", act: "reopen", id });
   },
 };

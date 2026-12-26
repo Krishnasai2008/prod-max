@@ -3,6 +3,10 @@
 set -euo pipefail
 # Pinned: an unpinned install takes whatever was released that morning. To upgrade, change the numbers and check the preview build.
 pip install "zensical==0.1.1" "pagefind[extended]==1.6.0"
+# The site's address, unless mkdocs.yml names your own: Cloudflare gives each build https://<id>.<project>.pages.dev
+if [[ "${CF_PAGES_URL:-}" =~ ^https://[^./]+\.([^./]+\.pages\.dev)$ ]]; then
+  sed -i "s|https://your-site\.pages\.dev/|https://${BASH_REMATCH[1]}/|" mkdocs.yml
+fi
 python fix_links.py   # safety net: repair links to moved notes
 python tidy_markdown.py  # blank lines before lists, "Added" date labels
 python make_indexes.py

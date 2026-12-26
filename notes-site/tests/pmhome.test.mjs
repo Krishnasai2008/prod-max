@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { load } from "./env.mjs";
 
 const H = 3600e3;
-const { planHtml, planSummary, planCheck, planEntry, planMerge, planPending, planEntryText, pmStatsHtml, dayOf, shift } =
+const { planHtml, planSummary, planCheck, planEntry, planMerge, planPending, planEntryText, planSetup, pmStatsHtml, dayOf, shift } =
   load(["study.js", "today.js", "pmstats.js", "pmhome.js"], { path: "/", expose: [
-    "planHtml", "planSummary", "planCheck", "planEntry", "planMerge", "planPending", "planEntryText", "pmStatsHtml", "dayOf", "shift"] });
+    "planHtml", "planSummary", "planCheck", "planEntry", "planMerge", "planPending", "planEntryText", "planSetup", "pmStatsHtml", "dayOf", "shift"] });
 const NOW = new Date(2026, 10, 9, 15);
 const day = k => dayOf(shift(NOW, k));
 const EVIL = "<img src=x onerror=alert(1)> & co";
@@ -94,7 +94,7 @@ test("all four scripts load together, and the stats page still works", () => {
 test("planCheck catches a missing title and a bad length", () => {
   assert.equal(planCheck({ title: " ", est: "1h" }), "Give it a title.");
   for (const est of ["soon", "", "0", "0m", "h", "1h30", "-1h", "2", "90", "1.5"]) assert.equal(planCheck({ title: "a", est }), "Give a length like 45m or 1h30m.", est);
-  for (const est of ["1h30m", "45m", "2h", "1.5h", " 90m "]) assert.equal(planCheck({ title: "a", est }), null, est);
+  for (const est of ["1h30m", "45m", "2h", "1.5h", " 90m ", "2 hrs", "90 min", "1 hour 30 minutes"]) assert.equal(planCheck({ title: "a", est }), null, est);
   assert.equal(planCheck({ duration: "45m" }), null);  // logging time has no title
   assert.equal(planCheck({ duration: "x" }), "Give a length like 45m or 1h30m.");
   // rounded to whole minutes and at most 1000h, like pm's parse_duration (a date typed as the estimate is caught here)
@@ -190,4 +190,12 @@ test("more than 50 waiting entries disable the form", () => {
   const html = planHtml(PM, NOW, local);
   assert.equal((html.match(/ disabled/g) ?? []).length, 4);
   assert.ok(html.includes("hasn't picked up the last 50 entries yet"));
+});
+
+test("before the first push the box says which step is missing", () => {
+  assert.match(planSetup(503, "https://x.dev"), /<code>BACKUP<\/code>/);
+  const out = planSetup(200, "https://x.dev");
+  assert.ok(out.includes("pm set notes_url https://x.dev\npm login\npm stats --push"));
+  assert.ok(out.includes('data-plan="nopm"'));
+  assert.ok(!planSetup(200, EVIL).includes("<img"));
 });

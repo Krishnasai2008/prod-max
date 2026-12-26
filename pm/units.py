@@ -1,20 +1,20 @@
 import re
 from datetime import date, timedelta
 
-_DURATION = re.compile(r"^(?:(\d+(?:\.\d+)?)h)?(?:(\d+)m)?$")
+_DURATION = re.compile(r"(?:(\d+(?:\.\d+)?)\s*(?:h|hrs?|hours?))?\s*(?:(\d+)\s*(?:m|mins?|minutes?))?", re.IGNORECASE)
 MAX_MINUTES = 1000 * 60  # bigger is a typo (a date in the estimate box) and would push the forecast past year 9999
 _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 MAX_DAYS = 3660  # due dates within ten years of today, for the same reason
 
 
 def parse_duration(s: str) -> int:
-    """'90m', '4h', '1h30m' or '2.5h' -> minutes. A bare number is refused: 90 could mean minutes or hours."""
+    """'90m', '4h', '1h30m', '2.5h' or '1 hour 30 min' -> minutes. A bare number is refused: 90 could mean minutes or hours."""
     s = s.strip()
     if len(s) > 20:
         raise ValueError(f"bad duration {s[:20]!r}... (try 90m, 4h, 1h30m)")
     if re.fullmatch(r"\d+(?:\.\d+)?", s):
         raise ValueError(f"give a unit: {s}m or {s}h")
-    m = _DURATION.match(s)
+    m = _DURATION.fullmatch(s)
     if not s or not m:
         raise ValueError(f"bad duration {s!r} (try 90m, 4h, 1h30m)")
     minutes = round(float(m[1] or 0) * 60) + int(m[2] or 0)

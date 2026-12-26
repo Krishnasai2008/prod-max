@@ -51,7 +51,7 @@ class TestApi(ApiCase):
 
     def test_empty_state(self):
         body = self.state()
-        self.assertEqual(set(body), {"now", "running", "tasks", "today", "crunch",
+        self.assertEqual(set(body), {"now", "fresh", "running", "tasks", "today", "crunch",
                                      "reviews_due", "new_per_day", "courses", "kinds",
                                      "llm", "spots", "exam", "lh", "tutor"})
         self.assertEqual(body["now"], "2026-11-09T10:00:00")
@@ -551,6 +551,68 @@ What is a TLB?
 
 **Answer.** A cache of page-table entries.
 """
+
+
+class TestNewUser(ApiCase):
+    def test_fresh_until_there_is_a_task_or_a_topic(self):
+        self.assertTrue(self.state()["fresh"])
+        task_id = self.add()
+        self.assertFalse(self.state()["fresh"])
+        self.call("POST", f"/api/tasks/{task_id}/drop")
+        self.assertFalse(self.state()["fresh"])
+
+    def test_a_topic_is_enough(self):
+        self.call("POST", "/api/topics", {"name": "paging"})
+        self.assertFalse(self.state()["fresh"])
+
+    def test_reopen_undoes_done_and_drop(self):
+        task_id = self.add()
+        for action in ("done", "drop"):
+            self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/{action}")[0], 200)
+            self.assertEqual(self.state()["tasks"], [])
+            self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/reopen"), (200, {}))
+            self.assertEqual(len(self.state()["tasks"]), 1)
+        self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/reopen")[0], 400)
+        self.assertEqual(self.call("GET", f"/api/tasks/{task_id}/reopen"), (405, {"error": "use POST"}))
+
+
+class TestChecks(ApiCase):
+    def setUp(self):
+        super().setUp()
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = mock.patch.dict(os.environ, {"PM_NETRC": str(Path(tmp.name) / "netrc")})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_login_saves_checks_and_never_returns_the_password(self):
+        login = {"site": "notes_url", "user": " ana ", "password": "s3cret pass"}
+        self.assertIn("address first", self.call("POST", "/api/settings/login", login)[1]["error"])
+        set_setting(self.c, "notes_url", "https://x.dev")
+        with mock.patch("pm.login.check") as check:
+            self.assertEqual(self.call("POST", "/api/settings/login", login), (200, {"ok": True}))
+        self.assertEqual(check.call_args.args[0], "https://x.dev")
+        data = self.call("GET", "/api/settings")[1]
+        self.assertEqual(data["logins"], {"notes_url": "ana", "versus_url": None})
+        self.assertNotIn("s3cret", json.dumps(data))
+
+    def test_login_wants_text(self):
+        set_setting(self.c, "notes_url", "https://x.dev")
+        for body in ({"site": "llm_cmd"}, {"site": "notes_url", "user": "a"}, {"site": "notes_url", "user": 1, "password": "p"},
+                     {"site": "notes_url", "user": "", "password": "p"}, {}):
+            with self.subTest(body=body):
+                self.assertEqual(self.call("POST", "/api/settings/login", body)[0], 400)
+
+    def test_check_tries_the_model_and_the_sites(self):
+        with mock.patch("pm.api.ask", return_value="ok" * 200):
+            self.assertEqual(len(self.call("POST", "/api/settings/check", {"site": "llm_cmd"})[1]["reply"]), 200)
+        self.assertEqual(self.call("POST", "/api/settings/check", {"site": "llm_cmd"})[0], 400)
+        set_setting(self.c, "versus_url", "https://y.dev")
+        with mock.patch("pm.login.check", side_effect=ValueError("login failed: HTTP 401")) as check:
+            self.assertEqual(self.call("POST", "/api/settings/check", {"site": "versus_url"}),
+                             (400, {"error": "login failed: HTTP 401"}))
+        self.assertIs(check.call_args.args[2], True)
+        self.assertEqual(self.call("GET", "/api/settings/check"), (405, {"error": "use POST"}))
 
 
 class TestSettings(ApiCase):

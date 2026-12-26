@@ -54,15 +54,38 @@ test("html says loading until the settings arrive", () => {
   assert.equal(html({}), '<p class="muted">loading…</p>');
 });
 
-test("every setting gets a form with its label, hidden key and named value", () => {
+test("every setting gets a field with its label and value, in a few groups", () => {
   const out = withSettings(SETTINGS);
-  assert.equal((out.match(/<form /g) ?? []).length, Object.keys(SETTINGS.values).length);
+  for (const key of Object.keys(SETTINGS.values)) assert.ok(out.includes(`id="setting-${key}" name="${key}"`), key);
   assert.ok(out.includes('<label for="setting-hours_per_day">Hours you can work a day</label>'));
-  assert.ok(out.includes('<input id="setting-hours_per_day" name="value" value="4">'));
-  assert.ok(out.includes('<input type="hidden" name="key" value="hours_per_day">'));
+  assert.ok(out.includes('name="hours_per_day" value="4"'));
   assert.ok(out.includes("used by the plan and the risk simulation; 0.1–16"));
   assert.ok(out.includes("database: ~/.local/share/prod-max/pm.db"));
   assert.ok(out.includes("12 files indexed"));
+  assert.ok(!out.includes("<h2>Other</h2>"));
+});
+
+test("optional groups are closed while empty and open once set", () => {
+  const model = (settings) => withSettings(settings).match(/<details[^>]*Language model"[^>]*>/)[0];
+  assert.ok(!model(SETTINGS).includes(" open"));
+  assert.ok(model({ ...SETTINGS, values: { ...SETTINGS.values, llm_cmd: "x" } }).includes(" open"));
+  assert.ok(!model({ ...SETTINGS, values: { ...SETTINGS.values, agent_daily_calls: "0" } }).includes(" open"));
+});
+
+test("folders are separated the way this system does it", () => {
+  assert.ok(withSettings(SETTINGS).includes("folders to index, separated by :<"));
+  const out = withSettings({ ...SETTINGS, separator: ";" });
+  assert.ok(out.includes("folders to index, separated by ;<"));
+  assert.ok(out.includes("ones to skip, separated by ;<"));
+});
+
+test("a site has a login form once its address is saved", () => {
+  assert.ok(!withSettings(SETTINGS).includes('data-act="login"'));
+  const values = { ...SETTINGS.values, notes_url: "https://x.dev" };
+  assert.ok(withSettings({ ...SETTINGS, values }).includes("no login saved"));
+  const out = withSettings({ ...SETTINGS, values, logins: { notes_url: "<ana>" } });
+  assert.ok(out.includes('<form data-act="login" data-site="notes_url">'));
+  assert.ok(out.includes("saved for &lt;ana&gt;"));
 });
 
 test("a value with markup is escaped inside the value attribute", () => {
@@ -75,24 +98,44 @@ test("a value with markup is escaped inside the value attribute", () => {
   assert.ok(!out.includes('"><script>'));
 });
 
-test("an unknown key is drawn with the key as its label and no hint", () => {
-  const settings = { ...SETTINGS, values: { ...SETTINGS.values, x_new: "1" } };
-  const out = withSettings(settings);
-  assert.ok(out.includes('<label for="setting-x_new">x_new</label>'));
-  assert.ok(out.includes('<input id="setting-x_new" name="value" value="1">'));
-  const form = out.slice(out.indexOf('name="key" value="x_new"'));
-  const end = form.indexOf("</form>");
-  assert.ok(end >= 0);
-  assert.ok(!form.slice(0, end).includes('<p class="muted">'));
+test("an unknown key is drawn under Other with the key as its label and no hint", () => {
+  const out = withSettings({ ...SETTINGS, values: { ...SETTINGS.values, x_new: "1" } });
+  const other = out.slice(out.indexOf("<h2>Other</h2>"));
+  assert.ok(other.includes('<label for="setting-x_new">x_new</label>'));
+  assert.ok(other.includes('<input id="setting-x_new" name="x_new" value="1">'));
+  assert.ok(!other.slice(0, other.indexOf("</form>")).includes('class="muted hint"'));
 });
 
-test("save posts the key and value and says saved", async () => {
+test("save posts only what changed and says saved", async () => {
   const { ctx, calls } = fakeCtx();
+  await load(ctx);
+  calls.length = 0;
   const toasts = [];
   ctx.toast = (message) => toasts.push(message);
-  await actions.save({ key: "peak", value: "10-13" }, ctx);
+  await actions.save({ act: "save", hours_per_day: "4", peak: "10-13" }, ctx);
   assert.deepEqual(calls, [["POST", "/api/settings", { key: "peak", value: "10-13" }]]);
   assert.deepEqual(toasts, ["saved"]);
+});
+
+test("save and test tries the setting, and a failed test keeps what was saved", async () => {
+  const { ctx, calls } = fakeCtx({ reply: { reply: "ok" } });
+  const toasts = [];
+  ctx.toast = (message) => toasts.push(message);
+  await actions.save({ act: "save", llm_cmd: "my-llm", test: "llm_cmd" }, ctx);
+  assert.deepEqual(calls.at(-1), ["POST", "/api/settings/check", { site: "llm_cmd" }]);
+  assert.equal(toasts.at(-1), "it answered: ok");
+  ctx.api = async (method, path) => {
+    if (path.endsWith("/check")) throw new Error("HTTP 401");
+  };
+  await actions.save({ versus_url: "https://y.dev", test: "versus_url" }, ctx);
+  assert.equal(toasts.at(-1), "saved, but the test failed: HTTP 401");
+  await assert.rejects(actions.save({ versus_url: "", test: "versus_url" }, ctx), /nothing to test/);
+});
+
+test("login posts the site, user and password", async () => {
+  const { ctx, calls } = fakeCtx();
+  await actions.login({ act: "login", site: "notes_url", user: "ana", password: "p" }, ctx);
+  assert.deepEqual(calls, [["POST", "/api/settings/login", { site: "notes_url", user: "ana", password: "p" }]]);
 });
 
 test("save lets an api error through", async () => {
@@ -104,13 +147,12 @@ test("save lets an api error through", async () => {
       throw new Error("should not toast an error");
     },
   };
-  await assert.rejects(actions.save({ key: "nope", value: "1" }, ctx), /unknown setting/);
+  await assert.rejects(actions.save({ nope: "1" }, ctx), /unknown setting/);
 });
 
 test("the notes folder setting has its own label and hint", () => {
   const out = withSettings(SETTINGS);
   assert.ok(out.includes('<label for="setting-notes_dir">Notes folder</label>'));
-  assert.ok(out.includes('<input type="hidden" name="key" value="notes_dir">'));
   assert.ok(
     out.includes(
       "the docs folder of your notes site, like ~/prod-max/notes-site/docs; items from it link to the site",

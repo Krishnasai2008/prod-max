@@ -193,7 +193,7 @@ function editRow(topic) {
     `<h3>Edit ${esc(topic.name)}</h3>` +
     `<div class="field">` +
     `<label for="edit-exam-${id}">exam</label>` +
-    `<input id="edit-exam-${id}" name="exam" value="${esc(topic.exam)}" placeholder="2026-12-01 or +3">` +
+    `<input id="edit-exam-${id}" name="exam" type="date" value="${esc(topic.exam)}">` +
     `</div>` +
     `<div class="field">` +
     `<label for="edit-weight-${id}">weight</label>` +
@@ -281,7 +281,7 @@ function addForm(study) {
     `</div>` +
     `<div class="field">` +
     `<label for="study-exam">exam</label>` +
-    `<input id="study-exam" name="exam" placeholder="2026-12-01 or +20">` +
+    `<input id="study-exam" name="exam" type="date">` +
     `</div>` +
     `<div class="field">` +
     `<label for="study-weight">weight</label>` +

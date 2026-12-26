@@ -17,7 +17,8 @@ export async function onRequest({ request, next, env }) {
     .map(k => [env[k], env["SITE_PASSWORD" + k.slice("SITE_USER".length)]])
     .filter(([user, password]) => user && password);
   if (!logins.length) {
-    return new Response("Site login is not configured yet.", { status: 503 });
+    return request.headers.get("Accept")?.includes("text/html") ? setupPage(env)
+      : new Response("Site login is not configured yet.", { status: 503 });
   }
   const auth = request.headers.get("Authorization") || "";
   const basic = s => "Basic " + btoa(String.fromCharCode(...new TextEncoder().encode(s)));  // UTF-8, as browsers send it
@@ -46,6 +47,25 @@ export async function onRequest({ request, next, env }) {
   const res = new Response(page.body, page);  // a copy: the original's headers can't be changed
   res.headers.set("X-Frame-Options", "SAMEORIGIN");
   return res;
+}
+
+// Shown instead of every page until a login exists. It says which names are set, never a value.
+function setupPage(env) {
+  const step = (done, title, how) => `<li class="${done ? "done" : ""}"><b>${done ? "✓" : "○"} ${title}</b>${done ? "" : `<p>${how}</p>`}</li>`;
+  const where = "Cloudflare dashboard → Workers &amp; Pages → your project → Settings";
+  const user = !!env.SITE_USER, password = !!env.SITE_PASSWORD;
+  const missing = [user ? "" : "<code>SITE_USER</code>", password ? "" : "<code>SITE_PASSWORD</code>"].filter(Boolean).join(" and ");
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>Finish setting up</title><style>
+body{font:1rem/1.5 system-ui,sans-serif;max-width:38rem;margin:3rem auto;padding:0 1.2rem}ul{list-style:none;padding:0}li{margin:0 0 1rem}
+.done{opacity:.6}p{margin:.3rem 0 0 1.4rem}code{background:#8883;padding:.1em .3em;border-radius:4px}</style></head><body>
+<h1>Almost there</h1><p style="margin:0 0 1.5rem">Your site is online. It stays closed until it has a login:</p><ul>
+${step(true, "The site is built", "")}
+${step(false, "Add your login", `${where} → Variables and Secrets: add ${missing || "the login"} for the production environment. Choose the type “Secret” for the password.`)}
+${step(!!env.BACKUP, "Link the storage", `Workers &amp; Pages → KV → Create a namespace. Then ${where} → Bindings → Add → KV namespace, with the variable name <code>BACKUP</code>.`)}
+${step(false, "Deploy once more", "Deployments → the latest one → Retry deployment. New settings only count from the next deployment.")}
+</ul></body></html>`;
+  return new Response(html, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
 async function store(request, env, key, max) {  // one JSON object per key: GET it, or PUT a new one
