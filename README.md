@@ -4,6 +4,8 @@ You guess an assignment takes 2 hours, and it takes 4. `pm` notices, corrects yo
 which deadlines are in danger while there is still time. It also plans your day, schedules your flashcard
 reviews and searches your course files. It runs on your own computer, in the terminal or as an app in your browser.
 
+![The Today screen: the day's plan, each task with its deadline and the chance that it is late](docs/app.png)
+
 ## Install
 
 **Linux or macOS**, in a terminal:

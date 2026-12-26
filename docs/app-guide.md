@@ -50,8 +50,8 @@ It opens the page in your browser and runs until you press Ctrl-C in that termin
 
 - Run `pm ui` while it is already running and it opens the page and exits.
 - If another program has the port, it says `error: port 8321 is in use; try pm ui --port 8322`.
-- `pm ui --install` only writes the service file and prints the line that starts it. The setup guides
-  ([Linux](../SETUP-linux.md#5-the-app), [Mac](../SETUP-mac.md#5-the-app), [Windows](../SETUP-windows.md#5-the-app)) have that step.
+- `pm ui --install` starts it in the background, now and at every login. The setup guides
+  ([Linux](../SETUP-linux.md#5-the-app), [Mac](../SETUP-mac.md#5-the-app), [Windows](../SETUP-windows.md#5-the-app)) say more.
 
 The app and the `pm` commands share one database. A timer started in a terminal shows up in the app,
 and a task added in the app shows up in `pm ls`.
@@ -61,8 +61,8 @@ and a task added in the app shows up in `pm ls`.
 **The top bar** has, from left to right:
 
 - **pm**: a link back to Today.
-- **The screen links**: Today, Tasks, Review, Study, Risk, Stats, Bugs, Files, Settings, Exam, Practice,
-  Versus.
+- **The screen links**: Today, Tasks, Review, Study and Risk, and a **More** menu with Files, Practice, Exam,
+  Stats, Bugs, Versus and Settings.
 - **Two badges**: the crunch risk (the chance that any deadline slips) and the number of reviews due.
   Each is hidden when there is nothing to show.
 - **The timer chip**: the running task's title, its clock and a Stop button. It is hidden when no timer
@@ -70,8 +70,8 @@ and a task added in the app shows up in `pm ls`.
 
 **Messages:**
 
-- A short message at the bottom (a *toast*) confirms what just happened, for example `saved` or
-  `#3 done (undo: pm reopen 3)`.
+- A short message at the bottom (a *toast*) confirms what just happened, for example `saved`. After
+  you finish or drop a task it has an **Undo** button for ten seconds.
 - A red line under the top bar, `pm ui is not answering`, means the page lost the app. See
   [When something looks wrong](#when-something-looks-wrong).
 
@@ -79,11 +79,11 @@ and a task added in the app shows up in `pm ls`.
 minute. It never wipes a field you are typing in.
 
 **Formats** are the same as on the command line. A duration always carries its unit (`90m`, `2h`,
-`1h30m`), and a date is `2026-11-20`, `+3` (days from today), `today`, `tomorrow` or a weekday (`fri`).
+`1h30m`, `2 hours`). Dates have a date picker.
 A value the command line would refuse, the app refuses with the same message.
 
 **Layout:** the app follows your system's light or dark setting. On a window narrower than 700 px it
-becomes one column, and the screen links move to the bottom and scroll sideways.
+becomes one column, and the screen links move to the bottom.
 
 ## Keys
 
@@ -115,7 +115,10 @@ Review, Spot and Practice have their own keys, listed in their sections.
 
 ## Today (key `1`)
 
-The screen to keep open while you work. From top to bottom:
+The screen to keep open while you work.
+
+**The first time**, before you have any task or topic, it asks how many focused hours you get in a day, when you work
+best, and for your first task. Press **Plan my day** and it turns into the screen below. From top to bottom:
 
 ### The timer card
 
@@ -196,12 +199,13 @@ Every task, with the forms to add and change them.
 |---|---|
 | **title** | the name, up to 200 characters |
 | **estimate** | your honest guess, with a unit: `90m`, `2h`, `1h30m`. Required |
-| **due** | the deadline: `2026-11-20`, `+3`, `fri`. Optional |
+| **due** | the deadline. Optional |
 | **course** | free text such as `maths`. It offers the courses you already use |
 | **kind** | the type of work (`pset`, `lab`, `exam`…). It offers the kinds you already use |
 | **deep / shallow** | deep is focused work; shallow is low-focus work such as email |
 | **first step** | a tiny first step, shown when you start |
 
+Course, kind, deep / shallow and first step are folded away under **course, kind, first step…**; they are all optional.
 Press **Add**. The `n` key jumps here from any screen.
 
 ### Open tasks
@@ -221,11 +225,12 @@ The buttons on each row:
 - **Start** starts the timer. The row of the running task is highlighted and its button reads
   `running`. Unlike Start on Today, this one does not open the task's links.
 - **log** and **Log** add time afterwards.
-- **Done** finishes the task. The toast shows how to undo it: `pm reopen N`.
+- **Done** finishes the task. The message at the bottom has an **Undo** button.
 - **Edit** turns the row into a form with the same fields as Add. **Save** keeps the changes and
   **Cancel** drops them. Once time is logged, the estimate field is locked and says
   `locked: time is logged`, because `pm` learns from comparing that estimate with the real time.
-- **Drop** closes a task you will not do. It asks first, and the logged time is kept.
+- **Drop** closes a task you will not do. It asks first, the logged time is kept, and
+  **Undo** brings it back.
 
 ### Links
 
@@ -343,7 +348,7 @@ The mastery cell has more than one bar:
 |---|---|
 | **name** | the topic's name |
 | **course** | the course it belongs to |
-| **exam** | when it is tested: `2026-12-01` or `+20` |
+| **exam** | the day it is tested |
 | **weight** | how much it matters; 1 is normal, 2 is worth twice the marks |
 | **needs** | its prerequisites. Only topics of the course you typed can be picked |
 
@@ -529,8 +534,10 @@ Each file has three buttons:
 
 ## Settings (key `9`)
 
-Every setting, each with its own **Save** button. A bad value is refused with a message and the old
-value stays.
+Settings come in groups, each with a **Save** button. **Your day** and **Folders and courses** are for everyone. The
+others are optional: they are folded away until you use them, and **Save and test** tries what you typed for real (the
+model answers, or the site takes your login). Once a site's address is saved, its group has a **Login** form, which
+does the same as `pm login`. A bad value is refused with a message and the old value stays.
 
 | Setting | What it does |
 |---|---|
@@ -690,7 +697,7 @@ A few things are command-line only:
 
 | To do this | Use |
 |---|---|
-| Undo a done or dropped task | `pm reopen N` (`pm ls --done` lists the numbers) |
+| Reopen a task you finished or dropped earlier | `pm reopen N` (`pm ls --done` lists the numbers) |
 | Add one item with your own prompt, or by line range | `pm study add FILE#Heading --topic T --prompt "…"` |
 | Rename a topic, or remove an item | `pm topic rename OLD NEW`, `pm study rm ID` |
 | Add a question by hand, or a past paper | `pm q add …`, `pm paper add …`, `pm paper import …` |

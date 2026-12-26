@@ -18,3 +18,4 @@ global-sync.sh
 docs/superpowers/
 docs/learnharness-handoff.md
 docs/problem-synthesizer.md
+build/

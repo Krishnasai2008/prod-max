@@ -338,6 +338,18 @@ class TestLoop(unittest.TestCase):
         printed.assert_called_once_with("tick failed: RuntimeError: odd file", flush=True)
         self.assertEqual(ticks, [])
 
+    def test_a_database_that_cannot_be_opened_does_not_end_the_daemon(self):
+        from pm import watch
+        opens = [ValueError("made by a newer pm"), KeyboardInterrupt()]
+
+        def refuse(path):
+            raise opens.pop(0)
+
+        with mock.patch("pm.watch.connect", side_effect=refuse), mock.patch("pm.watch.time.sleep"), \
+                mock.patch("builtins.print") as printed:
+            self.assertEqual(watch.loop("x.db"), 0)
+        printed.assert_called_once_with("tick failed: ValueError: made by a newer pm", flush=True)
+
     def test_a_clock_set_back_counts_as_due(self):
         c = connect(":memory:")
         self.addCleanup(c.close)
