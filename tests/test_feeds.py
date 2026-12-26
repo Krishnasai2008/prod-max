@@ -2,6 +2,7 @@ import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
+from urllib.error import HTTPError, URLError
 
 from pm import api, feeds, ics, watch
 from pm.db import connect
@@ -180,6 +181,18 @@ class TestFeeds(unittest.TestCase, Feed):
             self.assertEqual("Essay moved" in str(send.call_args), told)
             self.assertEqual(self.due(), day(new))
         self.assertEqual(len(feeds.notices(self.c)), 2)
+
+
+class TestReading(unittest.TestCase):
+    def test_what_goes_wrong_is_said_in_words(self):
+        for error, words in ((HTTPError(URL, 404, "x", {}, None), "answers 404; its address may have changed"), (HTTPError(URL, 503, "x", {}, None), "try again later"),
+                             (URLError(ConnectionRefusedError(111, "refused")), "uni.example can't be reached"), (TimeoutError(), "can't be reached")):
+            with self.subTest(words=words), mock.patch("pm.ics.urlopen", side_effect=error), self.assertRaises(ValueError) as caught:
+                ics.read(URL)
+            self.assertIn(words, str(caught.exception))
+            self.assertNotIn("secret", str(caught.exception))
+        with self.assertRaisesRegex(ValueError, "check its address"):
+            ics.read("https://")
 
 
 class TestExport(unittest.TestCase):

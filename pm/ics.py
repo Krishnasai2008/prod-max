@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -31,8 +32,14 @@ def read(source: str) -> str:
                 raise ValueError
             with urlopen(Request(url, headers={"User-Agent": "calendar-reader"}), timeout=20) as response:
                 data = response.read(MAX_BYTES + 1)
-        except (OSError, ValueError) as e:
-            raise ValueError(f"can't read that calendar: {e or 'bad address'}") from None
+        except HTTPError as e:
+            with e:
+                gone = "its address may have changed" if e.code in (401, 403, 404, 410) else "try again later"
+            raise ValueError(f"can't read that calendar: the site answers {e.code}; {gone}") from None
+        except OSError:
+            raise ValueError(f"can't read that calendar: {urlsplit(url).hostname} can't be reached; is the internet on?") from None
+        except ValueError:
+            raise ValueError("can't read that calendar: check its address") from None
     else:
         try:
             path = Path(source).expanduser()
