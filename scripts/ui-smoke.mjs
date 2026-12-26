@@ -332,6 +332,16 @@ async function main() {
   await js(`document.querySelector('#screen [data-act="next"]').click()`);
   check("no more spot cards", await until(`${text}.includes("no spot cards")`));
 
+  // --- Typed cards and the import screen ---
+  await js(`location.hash = "#/study"`);
+  await until(`!!document.querySelector('#card-question')`);
+  await js(`(() => { document.querySelector('#card-question').value = "2 + 2?"; document.querySelector('#card-answer').value = "4";
+    document.querySelector('form[data-act="addCard"]').requestSubmit(); })()`);
+  check("a typed card is added", await until(`document.querySelector('#toast').textContent.includes("card added")`));
+  await js(`document.activeElement?.blur()`);
+  await key("i");
+  check("key i goes to Import", await until(`location.hash === "#/import" && ${text}.includes("Flashcards from Anki")`));
+
   // --- Practice (generated problems, checked by code) ---
   pm("practice", "link", "paging", "--topic", "paging");
   await js(`document.activeElement?.blur()`);
@@ -395,7 +405,7 @@ async function main() {
   await js(`document.activeElement?.blur()`);
   await key("5");
   check("key 5 goes to Risk", await until(`location.hash === "#/risk" && !!document.querySelector('#risk-out svg')`));
-  check("risk shows crunch and the queue line", await js(`${text}.includes("crunch risk") && ${text}.includes("start the queue by")`));
+  check("risk shows crunch and the queue line", await js(`${text}.includes("overall risk") && ${text}.includes("start the queue by")`));
   await js(`(() => { const r = document.querySelector('input[name="hours"]'); r.focus(); r.value = "1";
     r.dispatchEvent(new Event("input", {bubbles: true})); window.__marker = document.querySelector('.risk-controls'); })()`);
   check("slider readout follows at once", (await js(`document.querySelector('#risk-hours-out').textContent`)) === "1 h a day");
@@ -411,7 +421,7 @@ async function main() {
 
   // --- Stats ---
   await go("/#/stats");
-  check("stats renders the tiles and heatmap", await until(`!!document.querySelector('#screen .study-heat i[data-level]') && ${text}.includes("Crunch risk")`));
+  check("stats renders the tiles and heatmap", await until(`!!document.querySelector('#screen .study-heat i[data-level]') && ${text}.includes("Overall risk")`));
   check("stats has no undefined or NaN", !(await js(`/undefined|NaN/.test(${text})`)));
   check("stats escapes titles", (await js(`document.querySelectorAll("#screen img").length`)) === 0);
   await shot("stats");

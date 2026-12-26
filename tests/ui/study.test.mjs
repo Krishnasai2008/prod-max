@@ -50,9 +50,10 @@ test("the next card names the topic, its mastery and what it unblocks", () => {
 });
 
 test("no pick says no topics with an upcoming exam", () => {
-  const out = withStudy({ ...STUDY, next: null });
-  assert.ok(out.includes("no topics with an upcoming exam"));
+  const out = withStudy({ ...STUDY, next: null, queue: { due: 0, held: 0 } });
+  assert.ok(out.includes("upcoming exam"));
   assert.ok(!out.includes("Review now"));
+  assert.ok(withStudy({ ...STUDY, next: null, queue: { due: 3, held: 0 } }).includes("3 due now"));
 });
 
 test("a course gets a graph only when it has a prerequisite link", () => {

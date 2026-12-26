@@ -9,7 +9,7 @@
   --c-border: #e3e0d4;
   --c-text: #141413;
   --c-muted: #6b6a63;
-  --c-accent: #c96442;
+  --c-accent: #ab4e2b; /* 4.5:1 on both backgrounds */
 
   --md-default-bg-color: var(--c-bg);
   --md-default-fg-color: var(--c-text);
@@ -265,7 +265,8 @@ html { scroll-behavior: smooth; }
   transition: border-color .15s;
 }
 .md-footer__link:hover { border-color: var(--c-accent); opacity: 1; }
-.md-footer__direction { color: var(--c-muted); }
+.md-footer__direction { color: var(--c-muted); opacity: 1; }
+.md-typeset small { opacity: 1; } /* the theme fades them below a readable contrast */
 .md-footer-meta { background: var(--c-bg); }
 
 /* ---------- Back-to-top button ---------- */
@@ -706,9 +707,6 @@ html { scroll-behavior: smooth; }
 .md-typeset .study-tiles > div { padding: 0.5em 0.8em; border: 1px solid var(--c-border); border-radius: 10px; background: var(--c-bg); }
 .md-typeset .study-tiles small { display: block; color: var(--c-muted); font-size: 0.62rem; }
 .md-typeset .study-tiles b { font-size: 1rem; font-variant-numeric: tabular-nums; }
-.md-typeset .study-tiles b[data-level="green"],
-.md-typeset .study-tiles b[data-level="orange"],
-.md-typeset .study-tiles b[data-level="red"] { color: var(--lv); }
 .md-typeset .study-heat-wrap { overflow-x: auto; padding-bottom: 0.2rem; }
 .md-typeset .study-heat {
   display: grid;
@@ -724,6 +722,11 @@ html { scroll-behavior: smooth; }
 }
 .md-typeset .study-heat span { white-space: nowrap; overflow: visible; }
 .md-typeset .study-heat i, .md-typeset .study-legend i { display: block; border-radius: 2px; background: var(--lv, var(--c-border)); }
+/* one colour, deeper with more hours: a long day isn't a warning */
+.md-typeset .study-heat i[data-level="some"], .md-typeset .study-legend i[data-level="some"] { background: color-mix(in srgb, var(--c-accent) 25%, var(--c-bg)); }
+.md-typeset .study-heat i[data-level="green"], .md-typeset .study-legend i[data-level="green"] { background: color-mix(in srgb, var(--c-accent) 50%, var(--c-bg)); }
+.md-typeset .study-heat i[data-level="orange"], .md-typeset .study-legend i[data-level="orange"] { background: color-mix(in srgb, var(--c-accent) 75%, var(--c-bg)); }
+.md-typeset .study-heat i[data-level="red"], .md-typeset .study-legend i[data-level="red"] { background: var(--c-accent); }
 .md-typeset .study-legend { display: flex; align-items: center; gap: 0.35em; margin: 0.4rem 0 1rem; font-size: 0.6rem; color: var(--c-muted); }
 .md-typeset .study-legend i { width: 11px; height: 11px; margin-left: 0.6em; }
 .md-typeset .study-label {

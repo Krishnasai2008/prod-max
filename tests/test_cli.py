@@ -26,7 +26,7 @@ class TestCli(CliCase):
         self.assertIn("▶", self.pm("ls")[1])
         code, out = self.pm("risk")
         self.assertIn("start by 2026-11-", out)
-        self.assertIn("crunch risk", out)
+        self.assertIn("overall risk", out)
         self.assertIn("Deep work (peak 09-12):", self.pm("today")[1])
         self.assertEqual(self.pm("done", "1", now="2026-11-09T14:45:00"), (0, "done #1: 4h45m logged, estimated 4h\n"))
 

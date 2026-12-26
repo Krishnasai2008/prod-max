@@ -4,7 +4,7 @@ You guess an assignment takes 2 hours, and it takes 4. `pm` notices, corrects yo
 which deadlines are in danger while there is still time. It also plans your day, schedules your flashcard
 reviews and searches your course files. It runs on your own computer, in the terminal or as an app in your browser.
 
-![The Today screen: the day's plan, each task with its deadline and the chance that it is late](docs/app.png)
+![Adding a task in the app, seeing the risk of each deadline, and starting the timer](docs/demo.gif)
 
 ## Install
 
@@ -25,7 +25,8 @@ then `pm`, then asks a few questions (`pm setup`). Every question can be skipped
 any time. **To update, run the same line again**; your data and settings stay. You get the latest release
 ([what changed](CHANGELOG.md)); to go back to an older one, set `PM_VERSION`, like `PM_VERSION=0.18.0`, before the line.
 
-Something not working? `pm doctor` shows what is set up and how to fix what isn't. Step-by-step guides with the
+Something not working? `pm doctor` shows what is set up and how to fix what isn't; if that doesn't help,
+[report the problem](https://github.com/Krishnasai2008/prod-max/issues/new/choose). Step-by-step guides with the
 optional parts: [Linux](SETUP-linux.md), [macOS](SETUP-mac.md), [Windows](SETUP-windows.md).
 
 ## Use it
@@ -40,8 +41,11 @@ pm ui                         # the same in your browser
 
 - **Time tracking.** It learns how far off your time estimates are, per kind of work.
 - **Deadline risk.** It simulates the chance that each deadline slips and tells you when to start.
-- **Daily plan.** It plans your day around your sharpest hours.
+- **Daily plan.** It plans your day around your sharpest hours, and knows your days off.
+- **Little typing.** Deadlines come from your calendar (`.ics`), weekly tasks repeat, and flashcards come from Anki or your notes.
+- **On your phone** at home: scan a code, and your tasks and reviews are there.
 - **Studying.** It schedules spaced-repetition reviews of your own notes, and checks how well you know what you know.
+- **Optional extras**, off until you want them: mock exams, generated practice problems, a study contest with friends.
 - **Bug tracking.** `pm run -- make test` logs failing commands and keeps the diff that fixed them.
 - **Files.** It indexes your downloads for full-text search, scans included, and nudges you when a task should start.
 
@@ -49,6 +53,7 @@ pm ui                         # the same in your browser
 
 | You want | Read |
 |---|---|
+| Answers to common questions | [docs/faq.md](docs/faq.md) |
 | Your first day, in 15 minutes | [docs/quick-start.md](docs/quick-start.md) |
 | Each screen of the app | [docs/app-guide.md](docs/app-guide.md) |
 | How and why each feature works, with examples | [docs/usage-guide.md](docs/usage-guide.md) |
@@ -57,7 +62,7 @@ pm ui                         # the same in your browser
 
 ## Your data
 
-Everything is in one file on your computer (`pm doctor` shows where; `pm backup` copies it). Four things can send data
+Everything is in one file on your computer (`pm doctor` shows where), and the background service copies it once a day. Four things can send data
 off your machine, and each is off until you set it up: the stats push to your notes site (`notes_url`), the scoreboard
 ([Versus](docs/reference.md#versus): numbers per day only), prompts to a model (`llm_cmd`: parts of your notes and
 questions go to whatever that command talks to), and the LearnHarness plugin (what its tools return goes to

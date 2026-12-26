@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Common questions
+    url: https://github.com/Krishnasai2008/prod-max/blob/main/docs/faq.md
+    about: Most answers are here.

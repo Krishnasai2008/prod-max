@@ -114,7 +114,7 @@ test("no pm data: notes streak and heatmap, plus a hint", () => {
   const out = statsHtml(null, {}, NOW);
   assert.match(out, /Nothing logged yet: start a task from Today\./);
   assert.match(out, /study-heat/);
-  assert.match(out, /Crunch risk<\/small><b>—/);
+  assert.match(out, /Overall risk<\/small><b>—/);
   assert.ok(!out.includes("undefined"));
   assert.ok(!out.includes("NaN"));
 });
@@ -192,7 +192,7 @@ test("actions is empty: the stats screen only reads", () => {
 
 test("a summary without deadlines still renders", () => {
   const out = statsHtml({ version: 1, days: {} }, {}, new Date("2026-11-11T10:00:00"));
-  assert.ok(out.includes("Crunch risk"));
+  assert.ok(out.includes("Overall risk"));
   assert.ok(!/undefined|NaN/.test(out));
 });
 

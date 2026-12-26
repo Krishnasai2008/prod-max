@@ -11,6 +11,14 @@ one: `pm` keeps a copy from before each upgrade next to it (`pm.db.v15.bak`, say
 - Windows support.
 - `pm time ID`, and **More** on a task in the app, list the time on a task and let you correct or remove it. A forgotten
   timer is asked about, and never teaches `pm` anything until you say how long it really was.
+- Hours that differ per weekday, and days off (`pm off`, Settings): the plan, the risk and the start dates follow them.
+- Repeating tasks: `--repeat weekly`, or **repeats** in the app. Finishing one adds the next.
+- Import, in the More menu: deadlines and days off from a calendar (`pm calendar`), cards from Anki (`pm import`), and files by
+  choosing or dropping them. Cards can also be typed (`pm card`, or on Study).
+- `pm` on your phone, on the same Wi-Fi: `pm phone`, or Settings. Off until you turn it on.
+- A copy of the database every day, the last seven kept; `pm backup --list` and `pm backup --restore DAY`.
+- `pm help` in groups, `pm undo`, suggestions for typos, other words for commands (`pm delete`, `pm list`), and dates like
+  `31 dec`, `31/12` and `yesterday`.
 - Search, course filter and order on the Tasks screen. Rows are short on phones.
 
 **Safer**
@@ -20,6 +28,12 @@ one: `pm` keeps a copy from before each upgrade next to it (`pm.db.v15.bak`, say
 - The notes site's guide makes a *private* copy of the repo (forks of public repos are public), and `pm doctor` warns
   when your notes folder is in a public one.
 - Installers install releases, not the newest code.
+
+**Calmer**
+
+- Exam, Practice, Bugs, Versus and LearnHarness stay out of the menu until you use them or turn them on in Settings.
+- What you typed but didn't send survives a visit to another screen. "Crunch" is now called overall risk.
+- Better contrast, keyboard access and screen reader names, in the app and on the notes site.
 
 **Better forecasts**
 

@@ -207,6 +207,8 @@ export function html(state, extra) {
     (data.backups ? backupsCard(data, values) : "") +
     `<p class="muted">database: ${esc(data.db)}</p>` +
     `<p class="muted">${esc(data.files ?? 0)} files indexed</p>` +
+    `<p><a href="https://github.com/Krishnasai2008/prod-max/blob/main/docs/faq.md" target="_blank" rel="noopener noreferrer">Common questions</a> · ` +
+    `<a href="https://github.com/Krishnasai2008/prod-max/issues/new/choose" target="_blank" rel="noopener noreferrer">Report a problem</a></p>` +
     `</div>`
   );
 }

@@ -1199,3 +1199,9 @@ details.card[open] > summary {
 .card form > ul + .field {
   margin-top: 10px;
 }
+
+@media (min-width: 861px) {
+  .tasks:not(.risk-table .tasks) td:not(.task-title, .editing td) {
+    white-space: nowrap; /* a date never breaks in two */
+  }
+}

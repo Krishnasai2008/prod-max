@@ -18,17 +18,18 @@ courses, topics and tasks.
 6. [Review](#review-key-3)
 7. [Study](#study-key-4)
 8. [Add items from a file](#add-items-from-a-file)
-9. [Spot](#spot-no-key)
-10. [Risk](#risk-key-5)
-11. [Stats](#stats-key-6)
-12. [Bugs](#bugs-key-7)
-13. [Files](#files-key-8)
-14. [Settings](#settings-key-9)
-15. [Exam](#exam-key-0)
-16. [Practice](#practice-key-p)
-17. [Versus](#versus-key-v)
-18. [What the app cannot do](#what-the-app-cannot-do)
-19. [When something looks wrong](#when-something-looks-wrong)
+9. [Import](#import-key-i)
+10. [Spot](#spot-no-key)
+11. [Risk](#risk-key-5)
+12. [Stats](#stats-key-6)
+13. [Bugs](#bugs-key-7)
+14. [Files](#files-key-8)
+15. [Settings](#settings-key-9)
+16. [Exam](#exam-key-0)
+17. [Practice](#practice-key-p)
+18. [Versus](#versus-key-v)
+19. [What the app cannot do](#what-the-app-cannot-do)
+20. [When something looks wrong](#when-something-looks-wrong)
 
 ---
 
@@ -61,9 +62,9 @@ and a task added in the app shows up in `pm ls`.
 **The top bar** has, from left to right:
 
 - **pm**: a link back to Today.
-- **The screen links**: Today, Tasks, Review, Study and Risk, and a **More** menu with Files, Practice, Exam,
-  Stats, Bugs, Versus and Settings.
-- **Two badges**: the crunch risk (the chance that any deadline slips) and the number of reviews due.
+- **The screen links**: Today, Tasks, Review, Study and Risk, and a **More** menu with Files, Import, Stats and
+  Settings. Practice, Exam, Bugs and Versus join it once you use them or turn them on in Settings.
+- **Two badges**: the overall risk (the chance that any deadline slips) and the number of reviews due.
   Each is hidden when there is nothing to show.
 - **The timer chip**: the running task's title, its clock and a Stop button. It is hidden when no timer
   runs.
@@ -102,6 +103,7 @@ Keys work when you are not typing in a field.
 | `9` | Settings |
 | `0` | Exam |
 | `p` | Practice |
+| `i` | Import |
 | `v` | Versus |
 | `/` | go to Files and put the cursor in the search box |
 | `n` | new task |
@@ -204,10 +206,11 @@ Every task, with the forms to add and change them.
 | **due** | the deadline. Optional |
 | **course** | free text such as `maths`. It offers the courses you already use |
 | **kind** | the type of work (`pset`, `lab`, `exam`…). It offers the kinds you already use |
+| **repeats** | every day, weekday, week, two weeks or month. Finishing the task adds the next one, counted from its due date |
 | **deep / shallow** | deep is focused work; shallow is low-focus work such as email |
 | **first step** | a tiny first step, shown when you start |
 
-Course, kind, deep / shallow and first step are folded away under **course, kind, first step…**; they are all optional.
+Course, kind, repeats, deep / shallow and first step are folded away under **course, repeat, first step…**; they are all optional.
 Press **Add**. The `n` key jumps here from any screen.
 
 ### Open tasks
@@ -321,6 +324,11 @@ The one topic to study now, for example `study next: maths / limits — mastery 
 is a prerequisite of the one that would otherwise come first, it adds `(prerequisite of …)`.
 **Review now** goes to Review. A topic with no items says to add a note's sections first.
 
+### Write a card
+
+Pick a topic, type a question and its answer, and press **Add card**. **Add items from a file** next to it opens the dialog
+[described below](#add-items-from-a-file).
+
 ### Ranking
 
 The top five topics with exam date, mastery and score. The score is
@@ -331,7 +339,7 @@ first.
 
 At the top, one readiness line per course with an exam ahead: `maths 62% ready, exam in 10 days`.
 
-Then, per course:
+Then, per course (with more than 12 topics, only the course to study next is unfolded):
 
 - **A graph** of the topics and their prerequisites, when the course has any links.
 - **A table** with name, exam, weight, mastery, items and due (items due for review now).
@@ -356,8 +364,7 @@ The mastery cell has more than one bar:
 | **weight** | how much it matters; 1 is normal, 2 is worth twice the marks |
 | **needs** | its prerequisites. Only topics of the course you typed can be picked |
 
-Press **Add topic**. Under the form, **Add items from a file** opens the dialog
-[described below](#add-items-from-a-file).
+Press **Add topic**. The form is folded away once you have topics.
 
 ### Confident mistakes
 
@@ -412,8 +419,8 @@ sessions at once.
 A dialog that turns a notes file into review items. Open it with **Add items from a file** on Study,
 or **Study this** on Files.
 
-1. Type the file's **path**, for example `~/notes/calculus.md` or `~/slides/week3.pdf`, and press
-   **Show sections**.
+1. Choose the file, or drop it on the box: `pm` keeps its own copy. Or type its **path**, for example
+   `~/notes/calculus.md`, and press **Show sections**: then changes you make in that file show up in your reviews.
 2. The file's sections appear as checkboxes, each with its number of lines. Good sections arrive
    ticked: for Markdown, sections with at least three lines and no sub-headings; for a PDF, every
    page. **all** and **none** tick or clear them all.
@@ -424,6 +431,16 @@ or **Study this** on Files.
   it can be ticked again, because one section may sit in two topics.
 - When you tick more than your daily limit of new items, a line says how many will come up each day.
 - A text file with no headings is offered as one item, the whole file.
+
+---
+
+## Import (key `i`)
+
+- **Deadlines from a calendar.** Choose or drop an `.ics` file, or paste the calendar's address. Each event ahead is listed:
+  leave it out, add it as a task (with your estimate), or take its days off. Events you added before are marked.
+- **Flashcards from Anki.** Choose an `.apkg` deck or a text file with a question and an answer on each line, check the first few
+  cards, and pick a topic. Cards the topic has already are skipped.
+- **Your notes and slides** opens the [dialog above](#add-items-from-a-file).
 
 ---
 
@@ -453,7 +470,7 @@ The model only writes the cards. Right or wrong is simply whether you picked the
 
 The deadline forecast, drawn.
 
-- **crunch risk 14%**: the chance that at least one deadline slips. Above about 20%, start earlier or
+- **overall risk 14%**: the chance that at least one deadline slips. Above about 20%, start earlier or
   cut something.
 - **start the queue by 2026-11-18**: the earliest of the tasks' last safe start days.
 - **The timeline**: one row per task. The bar runs from the likely finish to the worst case, with a
@@ -470,7 +487,7 @@ They answer "what if?" without saving anything:
 - **hours a day** reruns the forecast at another pace.
 - **lost days** pretends you lose that many days before you start.
 
-While a slider is moved, the crunch line also shows the real number, for example
+While a slider is moved, the overall line also shows the real number, for example
 `(14% at 4h a day starting today)`. **Reset** puts both sliders back.
 
 If you like the new pace, **Use 5h a day** saves it as your hours a day. It asks first, because
@@ -483,7 +500,7 @@ every forecast and today's plan use that setting.
 Your history, in charts. Nothing here can be changed; it is for looking.
 
 - **Four tiles**: the streak (days in a row with 2 hours or more), the review streak, time worked
-  today, and the crunch risk.
+  today, and the overall risk.
 - **Time**: a heatmap and totals for the recent days.
 - **Estimates**: how far off your estimates are, overall and per kind (`×1.40`, `n=6`).
 - **Deadlines**: your tasks with a due date and their risk.
@@ -546,6 +563,7 @@ does the same as `pm login`. A bad value is refused with a message and the old v
 | Setting | What it does |
 |---|---|
 | **Hours you can work a day** | focused hours, from 0.1 to 16. The plan and the forecast are built on it, so be realistic |
+| **Hours on days that differ** | for each weekday; leave a box empty for the usual hours |
 | **Peak hours** | when deep work goes first, like `09-12` |
 | **New study items a day** | how many never-reviewed items enter the review queue each day; the rest wait |
 | **Nudge hours** | reminders to start a task are only sent between these hours, like `08-22` |
@@ -558,6 +576,14 @@ does the same as `pm login`. A bad value is refused with a message and the old v
 | **LearnHarness data folder** | leave empty for the usual place; `pm` only reads it |
 | **Language model command** | a command that reads a prompt and prints a reply; needed for spot-the-error cards |
 | **Notes folder** | the `docs` folder of your notes site, so review items link to their page |
+
+Four more cards:
+
+- **Days off** takes days out of the plan, or leaves them a few hours.
+- **On your phone** shows a code to scan. The phone needs the same Wi-Fi, and the connection isn't encrypted, so use it on a
+  network you trust. **Turn it off** disconnects every phone.
+- **More parts** turns on Exam, Practice, Bugs, Versus and LearnHarness.
+- **Backups** says when the last daily copy was made, and takes a folder of your cloud drive to put them in.
 
 At the bottom the screen shows where the database file is and how many files are indexed.
 
@@ -705,7 +731,7 @@ A few things are command-line only:
 | Add one item with your own prompt, or by line range | `pm study add FILE#Heading --topic T --prompt "…"` |
 | Rename a topic, or remove an item | `pm topic rename OLD NEW`, `pm study rm ID` |
 | Add a question by hand, or a past paper | `pm q add …`, `pm paper add …`, `pm paper import …` |
-| Back up the database | `pm backup` |
+| Go back to a daily backup | `pm backup --restore DAY` |
 | Check your setup | `pm doctor` |
 | Record a failing command | `pm run -- <command>` |
 
@@ -721,5 +747,5 @@ A few things are command-line only:
 | Files says `nothing indexed yet` | Run `pm watch --once`, or set up the background service |
 | A value is refused | The message says which format it wants; durations need a unit (`90m`, not `90`) |
 
-Is it safe to leave running? The app listens only on your own machine (`127.0.0.1`), so nobody on
-your network can reach it, and it refuses requests from other web sites.
+Is it safe to leave running? Unless you turn on phone access, the app listens only on your own machine
+(`127.0.0.1`), so nobody on your network can reach it. It refuses requests from other web sites and other accounts.

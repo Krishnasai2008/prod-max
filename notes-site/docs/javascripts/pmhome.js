@@ -143,7 +143,7 @@ function planSetup(status, origin) {  // what is still missing: the storage (503
       + `<li>Deployments → the latest one → Retry deployment.</li></ol>`;
   }
   return hint("Your plan, reviews and stats show up here once pm on your computer is connected. In a terminal:")
-    + `<pre><code>pm set notes_url ${txt(origin)}\npm login\npm stats --push</code></pre>`
+    + `<pre><code tabindex="0">pm set notes_url ${txt(origin)}\npm login\npm stats --push</code></pre>`
     + hint(`No pm yet? <a href="https://github.com/Krishnasai2008/prod-max#install" target="_blank" rel="noopener">Install it</a>. `
       + `<button type="button" class="plan-btn" data-plan="nopm">I don't use pm</button>`);
 }

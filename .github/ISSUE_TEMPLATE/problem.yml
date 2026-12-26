@@ -1,0 +1,26 @@
+name: Something doesn't work
+description: A command or a screen that does the wrong thing, or stops with an error
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: I ran `pm risk` and …
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it again
+      description: The commands or clicks, in order. Error messages as text help most.
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What `pm doctor` prints
+      description: Issues are public. Take out names of folders, sites and accounts you don't want to show.
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: Your system and `pm --version`
+      placeholder: Windows 11, pm 0.18.0

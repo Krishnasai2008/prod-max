@@ -939,7 +939,7 @@ def _risk_cmd(args, conn, now: datetime) -> int | None:
         t = by_id[r.task_id]
         print(f"#{t.id}  {t.title}  due {t.due}  late {round(r.p_late * 100)}%  start by {r.start_by}"
               + ("  BEHIND" if r.behind else ""))
-    print(f"crunch risk {round(crunch * 100)}%  start the queue by {min(r.start_by for r in risks)}")
+    print(f"overall risk {round(crunch * 100)}%  start the queue by {min(r.start_by for r in risks)}")
     if (n := len(finished_ratios(conn))) < LEARNED:
         print(f"still learning how long things take you ({n} of {LEARNED} finished tasks): until then pm assumes"
               f" x{median_ratio(PRIOR):.1f} your estimates")
@@ -2082,6 +2082,7 @@ def _doctor(conn, now: datetime) -> None:
         print(f"{'ok     ' if there else 'missing'}     {tool.name}: {tool.use}")
         if not there and (command := tools.install_command(tool)):
             print(f"            install it: {command}")
+    print("still stuck?  https://github.com/Krishnasai2008/prod-max/issues/new/choose")
 
 
 def main(argv: list[str] | None = None) -> int:

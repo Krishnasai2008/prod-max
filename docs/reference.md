@@ -9,25 +9,28 @@ covers the browser app.
 | What | Accepted | Examples |
 |---|---|---|
 | Duration | hours and/or minutes, always with the unit (`90` alone is refused: it could mean either) | `90m`, `4h`, `1h30m`, `2.5h` |
-| Date | ISO date, `+N` days from today, `today`, `tomorrow`, or a weekday (the next one after today) | `2026-11-20`, `+3`, `fri` |
+| Date | ISO date, day and month, `+N` days from today, `yesterday`, `today`, `tomorrow`, or a weekday (the next one after today). `3/4` is refused: it could be April or March | `2026-11-20`, `20 nov`, `31/12`, `+3`, `fri` |
 | Hours range | `start-end` in whole hours, 0–24 | `09-12`, `08-22` |
 
 ## Tasks and time
 
 | Command | What it does |
 |---|---|
-| `pm add "title" --est 3h [--due D] [--course C] [--kind K] [--shallow] [--first "step"]` | Adds a task. `--kind` (lab, exam, pset, …) is the bucket your estimate bias is learned in (default `task`). `--shallow` marks low-focus work; the default is deep work. `--first` is a tiny first step that is shown when you start. Prints `added #N`, and a note when the due date is already past. |
+| `pm add "title" --est 3h [--due D] [--course C] [--kind K] [--shallow] [--first "step"] [--repeat R]` | Adds a task. Without `--est`, it asks. `--repeat` is `daily`, `weekdays`, `weekly`, `fortnightly` or `monthly`, counted from the due date. `--kind` (lab, exam, pset, …) is the bucket your estimate bias is learned in (default `task`). `--shallow` marks low-focus work; the default is deep work. `--first` is a tiny first step that is shown when you start. Prints `added #N`, and a note when the due date is already past. |
 | `pm start N [--no-open]` | Starts the timer on task N, stopping any timer that's running (`stopped #2 after 40m`). Shows the first step and your last "where you left off" note, then opens the task's links (`opened 2 links`; a file that is gone prints `skipped: gone …`). `--no-open` lists them instead. |
 | `pm stop ["note"] [--as 45m] [--energy 1-5]` | Stops the timer. The note is where you left off, and `start` shows it next time. `--as` records a shorter length if you forgot to stop. `--energy` rates how alert you felt (1 drained … 5 sharp) and prints `energy N`. After a session longer than 6h you get a warning. Exits 1 if nothing is running. |
 | `pm link N [PATH \| URL]` | Links a file or an `http(s)` page to task N (`linked #N: ~/os/lab4.pdf`); `pm start` opens its links. A relative path is taken from where you are. Without a target it lists the links, numbered; `pm link N --rm 2` removes link 2. Only documents and images open, the same rule as Files; for any other file (a script, an HTML page) its folder opens instead. |
 | `pm log N 1h` | Logs time you've already worked, ending now. |
-| `pm done N` | Finishes the task and closes its timer. Prints logged vs. estimated time. Only finished tasks teach `pm` your bias. |
-| `pm edit N [--title T] [--est D] [--due D \| --no-due] [--course C] [--kind K] [--deep \| --shallow] [--first S]` | Changes an open task and prints `edited #N`. `--course ""` and `--first ""` clear those fields; `--no-due` removes the due date. The estimate can change only while no time is logged. With nothing to change it prints `error: nothing to change`. Finished and dropped tasks can't be edited. |
+| `pm done N` | Finishes the task and closes its timer. Prints logged vs. estimated time. Only finished tasks teach `pm` your bias. A repeating task adds its next one (`next: #5, due 2026-11-16`), with the same details and links. |
+| `pm edit N [--title T] [--est D] [--due D \| --no-due] [--course C] [--kind K] [--deep \| --shallow] [--first S] [--repeat R \| --no-repeat]` | Changes an open task and prints `edited #N`. `--course ""` and `--first ""` clear those fields; `--no-due` removes the due date. The estimate can change only while no time is logged. With nothing to change it prints `error: nothing to change`. Finished and dropped tasks can't be edited. |
 | `pm drop N` | Drops an open task without finishing it, stopping its timer if it's running. Prints `dropped #N`. A dropped task leaves `pm ls`, `pm today` and `pm risk`, and isn't counted in estimate bias or on-time history, but its logged time still counts as time worked. |
-| `pm ls` | Open tasks with kind/course, due date, estimate and logged time. `▶` marks the running one. |
+| `pm ls` | Open tasks with kind/course, due date, estimate and time that was removed. `▶` marks the running one. |
 | `pm ls --done` | The last 20 finished or dropped tasks, newest first, with their numbers. |
-| `pm reopen N` | Undoes `pm done` or `pm drop`: the task is open again with its logged time (`reopened #N title`). |
+| `pm reopen N` | Undoes `pm done` or `pm drop`: the task is open again with its logged time (`reopened #N title`). The next one a repeating task added goes again, unless you worked on it. |
+| `pm undo` | `pm reopen` for the task you finished or dropped last. |
+| `pm calendar FILE\|URL` | Lists the events ahead in an `.ics` calendar, numbered. `--tasks 1,3 --est 2h` adds some as tasks, `--off 2` takes the days of others off. |
 | `pm` | With no command: the same as `pm today`. |
+| `pm help [COMMAND]` | Every command, grouped, or the help of one. Common other words work too: `delete`, `list`, `finish`, `config`. |
 
 ## Planning
 
@@ -35,7 +38,8 @@ covers the browser app.
 |---|---|
 | `pm bias` | How far off your estimates are: the median ratio of actual to estimated time, overall and per kind (`x1.40` = things take 40% longer than you think). Before you finish any task it assumes x1.5. |
 | `pm time ID` | The sessions on a task, numbered. `--set 2 1h30m` says how long session 2 really was, `--rm 2` removes it. A timer that ran over 6 hours was probably forgotten: `pm` asks about it when you stop or finish, and doesn't learn from that task until it is corrected or confirmed. |
-| `pm risk` | For each task with a due date: the **chance it's late**, the date you should **start by** (to finish on time 95% of the time) and `BEHIND` when it is more likely late than not. Then the **crunch risk**, the chance that *anything* is late. It runs 10,000 simulations, working tasks earliest deadline first at `hours_per_day`, with each task's length scaled by your learned bias. Today counts only for the hours that are left: `hours_per_day` minus what you've worked and about a minute per review, and never past midnight. If you run slow in a simulated week, you run slow on every task of that kind. A task that has overrun its estimate is assumed to need more time, not almost none. |
+| `pm risk` | For each task with a due date: the **chance it's late**, the date you should **start by** (to finish on time 95% of the time) and `BEHIND` when it is more likely late than not. Then the **overall risk**, the chance that *anything* is late. It runs 10,000 simulations, working tasks earliest deadline first at `hours_per_day`, with each task's length scaled by your learned bias. Today counts only for the hours that are left: `hours_per_day` minus what you've worked and about a minute per review, and never past midnight. If you run slow in a simulated week, you run slow on every task of that kind. A task that has overrun its estimate is assumed to need more time, not almost none. |
+| `pm off [DAY [LAST]] [--hours N] [--note W] [--rm]` | Days off, or with only N hours. Without a day it lists them; `--rm` makes them normal again. |
 | `pm energy` | Your rated energy by clock hour (from `pm stop --energy`), with the minutes behind each, and after at least 10 rated sessions and 5 hours a suggested 3-hour `peak` (`suggested peak 10-13 (now 09-12): pm set peak 10-13`). Sessions over 6h are left out. |
 | `pm today` | Fills what is left of today's hours (`hours_per_day` minus time worked and reviews) earliest deadline first, using bias-corrected remaining time. Deep work is listed first under your `peak` hours, then shallow work. |
 
@@ -51,7 +55,7 @@ covers the browser app.
 
 Also: on **Tasks**, each task's links as chips (open one, remove one, or add a path or address); on **Today**, **Start** opens the task's links, a card asks how your energy was for a session you stopped in the last 30 minutes, and once there's enough data a hint offers the suggested peak hours with a button to use them; on **Study**, a spot-the-error line with **Make 3 cards** (when `llm_cmd` is set) and a link to the **Spot** screen (`#/spot`), which works like Review: bet first, then click the wrong line.
 
-The header always shows the running timer with a Stop button, the crunch risk and reviews due, on every screen.
+The header always shows the running timer with a Stop button, the overall risk and reviews due, on every screen.
 
 The page refreshes after every click, when you switch back to its tab, and every minute — so a timer started with `pm start` in a terminal appears there — and it never wipes what you are typing. It works offline, needs no install beyond `pm`, follows the system light/dark setting, and under 700 px wide becomes one column, with the nav at the bottom scrolling sideways.
 
@@ -61,9 +65,11 @@ The page refreshes after every click, when you switch back to its tab, and every
 | `pm ui --port 8399 --no-open` | Starts it on another port (1024–65535) without opening a browser. If another program has the port: `error: port 8399 is in use; try pm ui --port 8400`. |
 | `pm ui --install` | Starts the app in the background, now and at every login (the same as `pm service install ui`). |
 
-Keys, not while typing in a field: `1` Today, `2` Tasks, `3` Review, `4` Study, `5` Risk, `6` Stats, `7` Bugs, `8` Files, `9` Settings, `0` Exam, `p` Practice, `v` Versus, `/` jump to Files and focus the search box, `n` new task, `s` start the first planned task (or, while running, jump to the pause note), `?` help, `Esc` close help. On Review: before the answer is shown, `0`–`9` set the confidence (`0` is 100%, `7` is 70%) and `Enter` or `Space` shows it; then `1`–`4` grade it, and `Esc` goes back to Today.
+Keys, not while typing in a field: `1` Today, `2` Tasks, `3` Review, `4` Study, `5` Risk, `6` Stats, `7` Bugs, `8` Files, `9` Settings, `0` Exam, `p` Practice, `i` Import, `v` Versus, `/` jump to Files and focus the search box, `n` new task, `s` start the first planned task (or, while running, jump to the pause note), `?` help, `Esc` close help. On Review: before the answer is shown, `0`–`9` set the confidence (`0` is 100%, `7` is 70%) and `Enter` or `Space` shows it; then `1`–`4` grade it, and `Esc` goes back to Today.
 
-It listens only on `127.0.0.1` and refuses requests from other web sites (it checks the `Host` and `Origin` headers and requires JSON). Any program on your own machine can still use it. `PM_DB` and `PM_NOW` work as usual.
+| `pm phone [on\|off]` | Lets phones on the same Wi-Fi use the app, and prints a code to scan (it works once, for ten minutes; the phone stays connected). `pm ui` has to be running. `off` also forgets the phones. |
+
+The app listens on `127.0.0.1`, refuses requests from other web sites (it checks the `Host` and `Origin` headers), and asks for a key that only your account can read (`pm.db.key`). `pm ui` signs your browser in; a program of yours sends `Authorization: Bearer <key>`. With `pm phone` it also listens on this computer's private network address, without encryption. Phones get a key of their own, which reaches tasks, time, reviews and tests, and never settings, files, imports or logins. `PM_DB` and `PM_NOW` work as usual.
 
 ## Setting up
 
@@ -86,6 +92,10 @@ It listens only on `127.0.0.1` and refuses requests from other web sites (it che
 | `watch` | `~/Downloads` | Folders to index, `:`-separated. `pm set watch` warns about one that isn't a folder. |
 | `watch_ignore` | *(empty)* | Folders under `watch` to skip, `:`-separated, e.g. `~/Downloads/Data`. |
 | `course_codes` | *(empty)* | `name=CODE` pairs separated by `;`, e.g. `os=CS F372;dbms=CS F212`. Used to tag files by course (see `find`). |
+| `week_hours` | *(empty)* | Weekdays with other hours than `hours_per_day`, like `sat 6, sun 0`. |
+| `extras` | *(empty)* | Optional parts of the app to show before you use them: `exam`, `practice`, `bugs`, `versus`, `learnharness`. |
+| `phone` | `off` | Whether phones on the same Wi-Fi may use the app; `pm phone` changes it and shows the code. |
+| `backup_dir` | *(empty)* | Another folder for the daily copies, best one that a cloud drive syncs. Empty means `backups/` next to the database. |
 | `notes_url` | *(empty)* | Your notes site, `https://…`, for `stats --push` and `inbox`. |
 | `notes_dir` | *(empty)* | The site's `docs` folder, e.g. `~/my-notes/notes-site/docs`. Review items from notes in it link to their page on the site (`/os/paging/#tlb`), in the push and as **open on the site** in the app's Review screen. |
 | `llm_cmd` | *(empty)* | A command that reads a prompt on stdin and prints the reply, e.g. `my-llm --model small`. It is run directly, never through a shell, with a 2-minute limit (past it, the command and anything it started are stopped). Only `pm llm`, `pm spot --make` and the model jobs (below) use it, and nothing else needs it. |
@@ -281,10 +291,12 @@ The app's **Versus** screen (`v`) shows the same board with **Sync now** (which 
 | Command | What it does |
 |---|---|
 | `pm backup [FILE]` | Copies the whole database to FILE, or to a dated file in `~/.local/share/prod-max/backups/`. Safe while the daemon and the app are running (a plain `cp` is not: recent changes can be missing). It never overwrites a file. |
+| `pm backup --list` | The daily copies. The daemon makes one a day, of the database and your typed cards, and keeps the last seven. |
+| `pm backup --restore DAY` | Goes back to that day's copy. What is there now is saved first, and nothing has to be stopped. |
 
-To restore, stop the daemon and the app and copy a backup over `pm.db`. Before `pm` upgrades an older database it keeps a copy next to it, once per version (`pm.db.v12.bak`).
+To restore a file made with `pm backup FILE`, stop the daemon and the app and copy it over `pm.db`. Before `pm` upgrades an older database it keeps a copy next to it, once per version (`pm.db.v12.bak`).
 
-What can be undone: `pm reopen` (done, drop), `pm study resume` (suspend), `pm q restore` (retire), `pm lh map` (a session's topic), `pm edit` and `pm topic rename` (typos), `pm stop --as` and `pm log` (a forgotten timer). What can't: a review grade once given, and logged time.
+What can be undone: `pm undo` and `pm reopen` (done, drop), `pm study resume` (suspend), `pm q restore` (retire), `pm lh map` (a session's topic), `pm edit` and `pm topic rename` (typos), `pm stop --as` and `pm log` (a forgotten timer). What can't: a review grade once given, and logged time.
 
 ## Environment variables
 

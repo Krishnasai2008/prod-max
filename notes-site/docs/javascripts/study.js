@@ -16,7 +16,7 @@ const countUnder = (done, prefix) => [...done].filter(p => p.startsWith(prefix))
 
 function bar(done, total) {
   const pct = total ? Math.min(100, Math.round(100 * done / total)) : 0;
-  return `<div class="study-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>`;
+  return `<div class="study-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>`;
 }
 
 function markSidebar(done) {
@@ -236,6 +236,9 @@ function studyPage() {
   const content = document.querySelector(".md-content .md-typeset");
   if (!content) return;
   const done = doneSet();
+  for (const code of content.querySelectorAll("pre > code")) {
+    if (code.scrollWidth > code.clientWidth) code.tabIndex = 0; // so the arrow keys can scroll it
+  }
   focusButton();
   markSidebar(done);
   const progress = content.querySelector(".study-progress");

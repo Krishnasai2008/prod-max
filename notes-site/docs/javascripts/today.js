@@ -393,7 +393,7 @@ function statsPaint(box) {
       <div><small>This week</small><b>${fmt(week)}</b></div>
       <div><small>Streak (2h+ a day)</small><b>🔥 ${streak} ${streak === 1 ? "day" : "days"}</b></div>
     </div>
-    <div class="study-heat-wrap"><div class="study-heat">${cells}</div></div>
+    <div class="study-heat-wrap" tabindex="0" role="group" aria-label="time on each day of the last months"><div class="study-heat">${cells}</div></div>
     <p class="study-legend"><i data-level="some"></i> under 2h <i data-level="green"></i> 2h+ <i data-level="orange"></i> 4h+ <i data-level="red"></i> 6h+</p>
     <p class="study-label">Weekly totals</p>
     ${weeks.map(([s, ms], k) => row(k ? `${s.getDate()} ${s.toLocaleString("en", { month: "short" })}` : "This week", ms, top)).join("")}

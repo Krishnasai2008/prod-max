@@ -48,9 +48,9 @@ function pmStatsHtml(pm, notes, now) {
       <div><small>Streak (2h+ a day)</small><b>🔥 ${days(streak)}</b></div>
       <div><small>Review streak</small><b>${days(pm ? reviewStreak(pm, now) : 0)}</b></div>
       <div><small>Today</small><b data-level="${level(today)}">${fmt(today)}</b></div>
-      <div><small>Crunch risk</small><b>${pm ? pct(pm.deadlines.crunch) : "—"}</b></div>
+      <div><small>Overall risk</small><b>${pm ? pct(pm.deadlines.crunch) : "—"}</b></div>
     </div>
-    <div class="study-heat-wrap"><div class="study-heat">${heatCells(msOf, now)}</div></div>
+    <div class="study-heat-wrap" tabindex="0" role="group" aria-label="time on each day of the last months"><div class="study-heat">${heatCells(msOf, now)}</div></div>
     <p class="study-legend"><i data-level="some"></i> under 2h <i data-level="green"></i> 2h+ <i data-level="orange"></i> 4h+ <i data-level="red"></i> 6h+</p>`;
   if (!pm) return html + hint("No pm data yet. Run <code>pm stats --push</code> on your laptop.");
 

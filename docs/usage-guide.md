@@ -91,11 +91,12 @@ These are the same in every command.
 | What | Accepted | Examples |
 |---|---|---|
 | Duration | hours and/or minutes, always with the unit | `90m`, `4h`, `1h30m`, `2.5h` |
-| Date | ISO date, `+N` days from today, `today`, `tomorrow`, or a weekday | `2026-11-20`, `+3`, `fri` |
+| Date | ISO date, day and month, `+N` days from today, `yesterday`, `today`, `tomorrow`, or a weekday | `2026-11-20`, `20 nov`, `31/12`, `+3`, `fri` |
+| Hours range | `start-end`, whole hours from 0 to 24 | `09-12`, `08-22` |
 
 A number without a unit (`--est 90`) is refused, because it could mean 90 minutes or 90 hours. A
 weekday means the next one after today: on a Friday, `fri` is next week's Friday, and `today` is today.
-| Hours range | `start-end`, whole hours from 0 to 24 | `09-12`, `08-22` |
+`3/4` is refused, because it is 3 April to some people and 4 March to others: write `3 apr`.
 
 ## Tasks and the timer
 
@@ -109,7 +110,7 @@ pm add "OS lab 4: shell" --est 3h --due +4 --course os --kind lab --first "read 
 added #1
 ```
 
-- `--est` (required): your honest guess. Don't pad it: `pm` corrects it for you, and padding hides
+- `--est`: your honest guess; leave it out and `pm` asks. Don't pad it: `pm` corrects it for you, and padding hides
   the very bias it's trying to learn.
 - `--due`: the deadline. Tasks without one are left out of `pm risk` and come after the tasks that
   have one in `pm today`.
@@ -121,6 +122,11 @@ added #1
   work in your peak hours and shallow work after it.
 - `--first`: a tiny, concrete first step ("open the handout", "write the function signature"). It's
   shown when you start the task, which makes starting easier.
+- `--repeat`: `daily`, `weekdays`, `weekly`, `fortnightly` or `monthly`. Finishing the task adds the next one, counted from its
+  due date and never in the past; `pm undo` takes it back. `pm edit N --no-repeat` ends the series.
+
+Deadlines that are in a calendar already don't have to be typed. `pm calendar uni.ics` (or the calendar's address) lists the
+events ahead; `--tasks 1,3 --est 2h` adds some of them, and `--off 2` takes the days of one off.
 
 ### Tracking time
 
@@ -280,7 +286,7 @@ Tip: the bias becomes useful after about 5–10 finished tasks of a kind. Keep e
 pm risk
 #1  OS lab 4: shell  due 2026-11-13  late 1%  start by 2026-11-11
 #2  DBMS pset 2  due 2026-11-15  late 0%  start by 2026-11-12
-crunch risk 1%  start the queue by 2026-11-11
+overall risk 1%  start the queue by 2026-11-11
 ```
 
 What each part means:
@@ -289,7 +295,7 @@ What each part means:
   `hours_per_day` from tomorrow.
 - **start by**: the latest day you can start this task and still finish on time 95% of the time.
   `BEHIND` means it is more likely late than not, even if you start now.
-- **crunch risk**: the chance that *at least one* deadline slips. This is the number to watch in
+- **overall risk**: the chance that *at least one* deadline slips. This is the number to watch in
   busy weeks.
 - **start the queue by**: the earliest of the start-by dates.
 
@@ -307,9 +313,15 @@ Three details make the numbers match real weeks:
 - **An overrun is news.** A 1-hour task with 3 hours logged is drawn only from lengths over 3 hours, and it
   makes slow futures likelier for the other tasks of its kind.
 
+### Days that differ
+
+`hours_per_day` is the usual day. `pm set week_hours "sat 6, sun 0"` gives weekdays their own hours, and `pm off "24 dec" "2 jan"`
+takes days out (`pm off fri --hours 2` only shortens one). The simulation works on no day more than it holds, so a free week moves
+the start dates forward and shows its cost at once. `pm off` lists what is ahead.
+
 ### Risk in the app
 
-Open **Risk** (or press `5`). It shows the same crunch risk and start-by line as `pm risk`, then a
+Open **Risk** (or press `5`). It shows the same overall risk and start-by line as `pm risk`, then a
 timeline with one row per task: a bar from the likely finish (the 50% mark) to the worst case (the
 95% mark), a marker at the due date and a small triangle at the start-by date. The table under it
 repeats the dates and adds the days-late column: when a task misses, about how many days late it
@@ -320,11 +332,11 @@ another pace, and **lost days** pretends you lose that many days before you star
 12 hours of bias-corrected work left, `hours_per_day` is 4 and it is due Friday: from Monday the
 simulation finishes on Wednesday. Set **lost days** to 1 and the finish moves to Thursday; set it
 to 3 and it moves to Saturday, a day late, so the bar crosses the due marker, the days-late column
-says about a day, and the crunch risk climbs. **Reset** puts both sliders back. If you like the new
+says about a day, and the overall risk climbs. **Reset** puts both sliders back. If you like the new
 pace, **Use N h a day** saves it as `hours_per_day` (it asks first). The hours slider moves in half
 hours; if your saved value is finer, such as `0.3`, it moves in tenths.
 
-When to look: once a day, or whenever you add a big task. If crunch risk climbs above roughly 20%,
+When to look: once a day, or whenever you add a big task. If overall risk climbs above roughly 20%,
 start earlier, raise `hours_per_day` (only if that's realistic), or cut scope.
 
 ## The daily plan
@@ -426,7 +438,7 @@ fix diff (see [Bugs in the app](#bugs-in-the-app)).
 **Settings** lists every setting with a Save button and the same checks as `pm set`
 (see [Settings in the app](#settings-in-the-app)).
 
-The header always shows the running timer with a Stop button, the crunch risk and reviews due, on
+The header always shows the running timer with a Stop button, the overall risk and reviews due, on
 every screen.
 
 The page refreshes after every click, when you switch back to its tab, and every minute, so a timer
@@ -485,8 +497,14 @@ service (`systemctl --user restart pm-ui`); or run `pm ui` from a terminal, whic
 ### Is it safe?
 
 It listens only on `127.0.0.1`, so it isn't reachable from your network. It refuses requests from
-other web sites: it checks the `Host` and `Origin` headers and requires JSON. Any program on your
-own machine can still call it, so it's a single-user tool, not a shared one. It works offline, needs
+other web sites (it checks the `Host` and `Origin` headers), and from other accounts on the same computer: it asks for a
+key that only your account can read, which `pm ui` hands to your browser.
+
+`pm phone` opens it to phones on the same Wi-Fi, until `pm phone off`. A phone gets a key of its own that reaches tasks, time,
+reviews and tests, not your settings, files or logins. That connection isn't encrypted: somebody on the same Wi-Fi could read along,
+so use it on a network you trust.
+
+ It works offline, needs
 nothing beyond `pm`, follows your system's light/dark setting, and under 700 px wide it becomes one
 column, with the nav at the bottom scrolling sideways.
 
@@ -1544,9 +1562,13 @@ pm backup                         # a dated copy in ~/.local/share/prod-max/back
 pm backup ~/usb/pm-before-exams.db
 ```
 
+The daemon also makes a copy every day, of the database and the cards you typed, and keeps the last seven. `pm backup --list`
+shows them, and `pm backup --restore 2026-11-30` goes back to one; what was there is saved first. They are on the same disk as the
+database: `pm set backup_dir ~/Dropbox/pm`, say, puts them in a folder that is copied elsewhere.
+
 `pm backup` is safe while the daemon and the app are running. A plain `cp pm.db` is not: the newest
 changes sit in a second file for a while and the copy can miss them. It never overwrites a file. To
-restore, stop the daemon and the app, then copy the backup over `~/.local/share/prod-max/pm.db`.
+restore one of your own copies, stop the daemon and the app, then copy the backup over `~/.local/share/prod-max/pm.db`.
 When a new version of `pm` upgrades an older database, it first keeps a copy next to it
 (`pm.db.v12.bak`), once per version.
 
@@ -1613,7 +1635,7 @@ Deep work (peak 09-12):
 $ pm risk
 #1  OS lab 4: shell  due 2026-11-13  late 1%  start by 2026-11-11
 #2  DBMS pset 2  due 2026-11-15  late 0%  start by 2026-11-12
-crunch risk 1%  start the queue by 2026-11-11
+overall risk 1%  start the queue by 2026-11-11
 ```
 
 Note `~4h30m` for a 3h estimate: with no history yet, `pm` assumes everything takes 1.5× longer. The

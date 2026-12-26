@@ -114,7 +114,7 @@ test("the controls carry both sliders, labels and readouts", () => {
 
 test("results show the crunch, the base and the queue date", () => {
   const out = resultsHtml(RISK);
-  assert.ok(out.includes("crunch risk 74%"));
+  assert.ok(out.includes("overall risk 74%"));
   assert.ok(out.includes("(31% at 4 h a day starting today)"));
   assert.ok(out.includes("start the queue by 2026-11-10"));
   assert.ok(out.includes("if late: about 1.6 days"));
@@ -204,7 +204,7 @@ test("whatif asks for both sliders and patches only the results", async () => {
   assert.deepEqual(calls, [["GET", "/api/risk?hours=3.5&skip=2"]]);
   assert.equal(patches.length, 1);
   assert.equal(patches[0][0], "risk-out");
-  assert.ok(patches[0][1].includes("crunch risk 74%"));
+  assert.ok(patches[0][1].includes("overall risk 74%"));
   assert.equal(refreshes(), 0);
 });
 

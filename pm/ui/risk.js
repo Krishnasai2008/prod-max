@@ -144,7 +144,7 @@ function table(tasks) {
         : `<td data-label="if late" title="if late: none">-</td>`;
       return (
         `<tr>` +
-        `<td>${esc(task.title)}</td>` +
+        `<td class="task-title">${esc(task.title)}</td>` +
         `<td data-label="due">${esc(task.due ?? "-")}</td>` +
         `<td data-label="late">${esc(pct(task.p_late))}</td>` +
         `<td data-label="start by">${esc(task.start_by ?? "-")}` +
@@ -158,7 +158,7 @@ function table(tasks) {
     })
     .join("");
   return (
-    `<div class="risk-table"><table>` +
+    `<div class="risk-table"><table class="tasks">` +
     `<thead><tr><th>task</th><th>due</th><th>late %</th><th>start by</th>` +
     `<th>likely finish</th><th>worst case</th><th>if late</th></tr></thead>` +
     `<tbody>${rows}</tbody></table></div>`
@@ -254,7 +254,7 @@ export function resultsHtml(risk) {
   const base =
     Number(risk.hours) === Number(risk.set_hours) && Number(risk.skip ?? 0) === 0;
   const parts = [
-    `<p class="risk-crunch"><b>crunch risk ${esc(pct(risk.crunch))}</b>` +
+    `<p class="risk-crunch"><b>overall risk ${esc(pct(risk.crunch))}</b>` +
       (base
         ? ""
         : ` <span class="muted">(${esc(pct(risk.base_crunch))} at ` +
@@ -265,7 +265,7 @@ export function resultsHtml(risk) {
       : `<p class="muted">nothing with a due date</p>`,
   ];
   if (tasks.length) {
-    parts.push(`<div class="risk-chart">${timeline(risk)}</div>`);
+    parts.push(`<div class="risk-chart" tabindex="0" role="group" aria-label="when each task is likely to finish">${timeline(risk)}</div>`);
     parts.push(table(tasks));
   }
   const undated = Number(risk.undated) || 0;

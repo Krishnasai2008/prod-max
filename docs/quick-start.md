@@ -86,13 +86,13 @@ Deep work (peak 09-12):
 
 $ pm risk
 #2  Physics lab report  due 2026-11-20  late 0%  start by 2026-11-19
-crunch risk 0%  start the queue by 2026-11-19
+overall risk 0%  start the queue by 2026-11-19
 ```
 
 - `pm today` (or just `pm`) fills today's hours, earliest deadline first. The `~2h21m` is your 2h
   estimate corrected for how long things really take you: `pm` assumes 1.5 times longer at first and
   moves toward your own number with every task you finish (see it with `pm bias`).
-- `pm risk` gives the chance each task is late and the last safe day to start. **crunch risk** is the
+- `pm risk` gives the chance each task is late and the last safe day to start. **overall risk** is the
   chance that any deadline slips; above about 20%, start earlier or cut something.
 
 ## 6. Study from your notes

@@ -93,7 +93,7 @@ export function html(state, extra) {
     return (
       out +
       `<p class="muted">The scoreboard is off. Set the <a href="#/settings">scoreboard address</a> ` +
-      `(or run <code>pm set versus_url https://the-scoreboard-site</code>) and add its login to <code>~/.netrc</code>.</p>`
+      `(or run <code>pm set versus_url https://the-scoreboard-site</code>) and save its login there.</p>`
     );
   }
   const button = `<p><button type="button" class="btn" data-act="sync">Sync now</button></p>`;

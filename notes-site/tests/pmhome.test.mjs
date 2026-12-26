@@ -87,7 +87,7 @@ test("the summary line", () => {
 });
 
 test("all four scripts load together, and the stats page still works", () => {
-  assert.match(pmStatsHtml(PM, {}, NOW), /Crunch risk/);
+  assert.match(pmStatsHtml(PM, {}, NOW), /Overall risk/);
 });
 
 // ---------- quick capture ----------

@@ -45,12 +45,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.study-tiles b[data-level="green"],
-.study-tiles b[data-level="orange"],
-.study-tiles b[data-level="red"] {
-  color: var(--lv);
-}
-
 .study-heat-wrap {
   overflow-x: auto;
   padding-bottom: 0.2rem;
@@ -80,6 +74,12 @@
   border-radius: 2px;
   background: var(--lv, var(--c-border));
 }
+
+/* one colour, deeper with more hours: a long day isn't a warning */
+.study-heat i[data-level="some"], .study-legend i[data-level="some"] { background: color-mix(in srgb, var(--c-accent) 25%, var(--c-bg)); }
+.study-heat i[data-level="green"], .study-legend i[data-level="green"] { background: color-mix(in srgb, var(--c-accent) 50%, var(--c-bg)); }
+.study-heat i[data-level="orange"], .study-legend i[data-level="orange"] { background: color-mix(in srgb, var(--c-accent) 75%, var(--c-bg)); }
+.study-heat i[data-level="red"], .study-legend i[data-level="red"] { background: var(--c-accent); }
 
 .study-legend {
   display: flex;
