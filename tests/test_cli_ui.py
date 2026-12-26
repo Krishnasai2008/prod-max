@@ -21,16 +21,16 @@ def _serve(_db, port, _now, ready):
 
 class TestCliUi(CliCase):
     def test_ui_serves_and_opens_the_default_address(self):
-        with mock.patch("pm.cli.serve", side_effect=_serve) as serve, \
-                mock.patch("pm.cli.webbrowser.open") as opened:
+        with mock.patch("pm.cli.app.serve", side_effect=_serve) as serve, \
+                mock.patch("pm.cli.app.webbrowser.open") as opened:
             code, out = self.pm("ui")
         self.assertEqual((code, out), (0, "pm ui on http://127.0.0.1:8321\n"))
         self.assertEqual(serve.call_args.args[1], 8321)
         opened.assert_called_once_with("http://127.0.0.1:8321/?code=xyz")
 
     def test_no_open_and_a_custom_port(self):
-        with mock.patch("pm.cli.serve", side_effect=_serve) as serve, \
-                mock.patch("pm.cli.webbrowser.open") as opened:
+        with mock.patch("pm.cli.app.serve", side_effect=_serve) as serve, \
+                mock.patch("pm.cli.app.webbrowser.open") as opened:
             code, out = self.pm("ui", "--no-open", "--port", "9000")
         self.assertEqual((code, out), (0, "pm ui on http://127.0.0.1:9000\n"))
         self.assertEqual(serve.call_args.args[1], 9000)
@@ -44,9 +44,9 @@ class TestCliUi(CliCase):
 
     def test_already_running_opens_the_page_and_exits_zero(self):
         probe = _ping()
-        with mock.patch("pm.cli.serve", side_effect=OSError), \
-                mock.patch("pm.cli.urlopen", probe), \
-                mock.patch("pm.cli.webbrowser.open") as opened:
+        with mock.patch("pm.cli.app.serve", side_effect=OSError), \
+                mock.patch("pm.cli.app.urlopen", probe), \
+                mock.patch("pm.cli.app.webbrowser.open") as opened:
             code, out = self.pm("ui")
         self.assertEqual(code, 0)
         self.assertEqual(out, "pm ui is already running: http://127.0.0.1:8321\n")
@@ -58,9 +58,9 @@ class TestCliUi(CliCase):
 
     def test_already_running_uses_the_custom_port_everywhere(self):
         probe = _ping()
-        with mock.patch("pm.cli.serve", side_effect=OSError), \
-                mock.patch("pm.cli.urlopen", probe), \
-                mock.patch("pm.cli.webbrowser.open") as opened:
+        with mock.patch("pm.cli.app.serve", side_effect=OSError), \
+                mock.patch("pm.cli.app.urlopen", probe), \
+                mock.patch("pm.cli.app.webbrowser.open") as opened:
             code, out = self.pm("ui", "--port", "9000")
         self.assertEqual(code, 0)
         self.assertIn("pm ui is already running: http://127.0.0.1:9000\n", out)
@@ -69,8 +69,8 @@ class TestCliUi(CliCase):
 
     def test_without_a_browser_the_link_is_printed_for_a_person_but_never_into_a_log(self):
         for person in (True, False):
-            with self.subTest(person=person), mock.patch("pm.cli.serve", side_effect=_serve), \
-                    mock.patch("pm.cli.interactive", return_value=person):
+            with self.subTest(person=person), mock.patch("pm.cli.app.serve", side_effect=_serve), \
+                    mock.patch("pm.cli.app.interactive", return_value=person):
                 out = self.pm("ui", "--no-open")[1]
             self.assertEqual("?code=xyz" in out, person)
 
@@ -79,16 +79,16 @@ class TestCliUi(CliCase):
             answer = mock.MagicMock()
             answer.__enter__.return_value.read.return_value = b'{"pm": true}'
             refused = HTTPError("http://x", code, "no", {}, None)
-            with self.subTest(code=code), mock.patch("pm.cli.serve", side_effect=OSError), \
-                    mock.patch("pm.cli.urlopen", side_effect=[answer, refused]), mock.patch("pm.cli.webbrowser.open"):
+            with self.subTest(code=code), mock.patch("pm.cli.app.serve", side_effect=OSError), \
+                    mock.patch("pm.cli.app.urlopen", side_effect=[answer, refused]), mock.patch("pm.cli.app.webbrowser.open"):
                 self.assertIn(words, self.pm("ui")[1])
 
     def test_a_taken_port_that_is_not_pm_is_an_error(self):
         for probe in (_ping(b'{"other": true}'), mock.MagicMock(side_effect=OSError)):
             with self.subTest(probe=probe):
-                with mock.patch("pm.cli.serve", side_effect=OSError), \
-                        mock.patch("pm.cli.urlopen", probe), \
-                        mock.patch("pm.cli.webbrowser.open"):
+                with mock.patch("pm.cli.app.serve", side_effect=OSError), \
+                        mock.patch("pm.cli.app.urlopen", probe), \
+                        mock.patch("pm.cli.app.webbrowser.open"):
                     code, out = self.pm("ui")
                 self.assertEqual(code, 1)
                 self.assertTrue(out.endswith(

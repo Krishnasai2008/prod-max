@@ -23,11 +23,11 @@ NOW = datetime(2026, 11, 9, 10, 0)
 class ApiCase(unittest.TestCase):
     def setUp(self):
         self.c = connect(":memory:")
-        api._CACHE.clear()
+        api.plan._CACHE.clear()
 
     def tearDown(self):
         self.c.close()
-        api._CACHE.clear()
+        api.plan._CACHE.clear()
 
     def call(self, method, path, body=None, now=NOW):
         target = urlsplit(path)
@@ -164,7 +164,7 @@ class TestApi(ApiCase):
     def test_edit_energy_does_not_rerun_simulate(self):
         task_id = self.add(due="+3")
         self.state()
-        with mock.patch("pm.api.simulate", wraps=api.simulate) as sim:
+        with mock.patch("pm.api.plan.simulate", wraps=api.plan.simulate) as sim:
             self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/edit",
                                        {"energy": "shallow"}), (200, {}))
             self.assertEqual(self.state()["tasks"][0]["energy"], "shallow")
@@ -306,7 +306,7 @@ class TestApi(ApiCase):
 
     def test_state_caches_simulate_until_its_inputs_change(self):
         task_id = self.add(due="+3")
-        with mock.patch("pm.api.simulate", wraps=api.simulate) as sim:
+        with mock.patch("pm.api.plan.simulate", wraps=api.plan.simulate) as sim:
             self.state()
             self.state()
             self.assertEqual(sim.call_count, 1)
@@ -406,9 +406,9 @@ class TestRiskApi(ApiCase):
         for skip in range(17):
             api._forecast(self.c, NOW, 240, skip)
             if skip == 0:
-                first = next(iter(api._CACHE))
-        self.assertEqual(len(api._CACHE), 16)
-        self.assertNotIn(first, api._CACHE)
+                first = next(iter(api.plan._CACHE))
+        self.assertEqual(len(api.plan._CACHE), 16)
+        self.assertNotIn(first, api.plan._CACHE)
 
 
 class TestStatsApi(ApiCase):
@@ -627,7 +627,7 @@ class TestChecks(ApiCase):
                 self.assertEqual(self.call("POST", "/api/settings/login", body)[0], 400)
 
     def test_check_tries_the_model_and_the_sites(self):
-        with mock.patch("pm.api.ask", return_value="ok" * 200):
+        with mock.patch("pm.api.setup.ask", return_value="ok" * 200):
             self.assertEqual(len(self.call("POST", "/api/settings/check", {"site": "llm_cmd"})[1]["reply"]), 200)
         self.assertEqual(self.call("POST", "/api/settings/check", {"site": "llm_cmd"})[0], 400)
         set_setting(self.c, "versus_url", "https://y.dev")
@@ -983,7 +983,7 @@ class TestStudyApi(StudyCase):
     def test_add_items_checks_pdf_pages_before_adding(self):
         topic_id = self.topic()
         pages = [Section(f"p{n}", f"page {n}", 1, 0, True, True) for n in (1, 2, 3)]
-        with mock.patch("pm.api.outline", return_value=pages):
+        with mock.patch("pm.api.study.outline", return_value=pages):
             code, data = self.call("POST", "/api/items",
                                    {"topic_id": topic_id, "path": str(self.pdf),
                                     "locators": ["p1", "p99"]})
@@ -1195,11 +1195,11 @@ class TestStudyApi(StudyCase):
     def test_pdf_excerpt_image_and_page_png(self):
         topic_id = self.topic()
         pages = [Section(f"p{n}", f"page {n}", 1, 0, True, True) for n in (1, 2, 3)]
-        with mock.patch("pm.api.outline", return_value=pages):
+        with mock.patch("pm.api.study.outline", return_value=pages):
             self.add_study_items(topic_id, self.pdf, ["p3"])
         item_id = self.next_body()["item"]["id"]
-        with mock.patch("pm.api.shutil.which", return_value="/usr/bin/pdftoppm"), \
-                mock.patch("pm.api.outline", return_value=pages):
+        with mock.patch("pm.api.study.shutil.which", return_value="/usr/bin/pdftoppm"), \
+                mock.patch("pm.api.study.outline", return_value=pages):
             code, data = self.call("GET", f"/api/items/{item_id}/excerpt")
         self.assertEqual(code, 200)
         self.assertEqual(data["kind"], "pdf")
@@ -1207,39 +1207,39 @@ class TestStudyApi(StudyCase):
                          f"/api/items/{item_id}/page.png?v={self.pdf.stat().st_mtime_ns}")
         self.assertIsNone(data["text"])
         self.assertIsNone(data["question"])
-        with mock.patch("pm.api.shutil.which", return_value=None), \
-                mock.patch("pm.api.excerpt", return_value="page text"):
+        with mock.patch("pm.api.study.shutil.which", return_value=None), \
+                mock.patch("pm.api.study.excerpt", return_value="page text"):
             code, data = self.call("GET", f"/api/items/{item_id}/excerpt")
         self.assertEqual(code, 200)
         self.assertIsNone(data["image"])
         self.assertEqual(data["text"], "page text")
-        with mock.patch("pm.api.page_png", return_value=b"\x89PNG"):
+        with mock.patch("pm.api.study.page_png", return_value=b"\x89PNG"):
             self.assertEqual(self.call("GET", f"/api/items/{item_id}/page.png"),
                              (200, api.Raw("image/png", b"\x89PNG", 3600)))
-        with mock.patch("pm.api.page_png", return_value=None):
+        with mock.patch("pm.api.study.page_png", return_value=None):
             self.assertEqual(self.call("GET", f"/api/items/{item_id}/page.png"),
                              (404, {"error": "pdftoppm is not installed"}))
 
     def test_pdf_excerpt_checks_the_file_and_page_before_an_image_url(self):
         topic_id = self.topic()
         pages = [Section(f"p{n}", f"page {n}", 1, 0, True, True) for n in (1, 2, 3)]
-        with mock.patch("pm.api.outline", return_value=pages):
+        with mock.patch("pm.api.study.outline", return_value=pages):
             self.add_study_items(topic_id, self.pdf, ["p3"])
         item_id = self.next_body()["item"]["id"]
         over = add_item(self.c, topic_id, self.pdf, "p99", now=NOW)
-        with mock.patch("pm.api.shutil.which", return_value="/usr/bin/pdftoppm"), \
-                mock.patch("pm.api.outline", return_value=pages):
+        with mock.patch("pm.api.study.shutil.which", return_value="/usr/bin/pdftoppm"), \
+                mock.patch("pm.api.study.outline", return_value=pages):
             code, data = self.call("GET", f"/api/items/{over}/excerpt")
             self.assertEqual((code, data["kind"], data["error"]),
                              (200, "missing", "no page 99 in a.pdf"))
             self.assertIsNone(data["image"])
-        with mock.patch("pm.api.shutil.which", return_value="/usr/bin/pdftoppm"), \
-                mock.patch("pm.api.outline", side_effect=ValueError("can't read a.pdf")):
+        with mock.patch("pm.api.study.shutil.which", return_value="/usr/bin/pdftoppm"), \
+                mock.patch("pm.api.study.outline", side_effect=ValueError("can't read a.pdf")):
             code, data = self.call("GET", f"/api/items/{item_id}/excerpt")
             self.assertEqual((code, data["kind"], data["error"]),
                              (200, "missing", "can't read a.pdf"))
         self.pdf.unlink()
-        with mock.patch("pm.api.shutil.which", return_value="/usr/bin/pdftoppm"):
+        with mock.patch("pm.api.study.shutil.which", return_value="/usr/bin/pdftoppm"):
             code, data = self.call("GET", f"/api/items/{item_id}/excerpt")
             self.assertEqual((code, data["kind"], data["error"]),
                              (200, "missing", f"no such file: {self.pdf}"))
@@ -1253,7 +1253,7 @@ class TestStudyApi(StudyCase):
                          (404, {"error": "no such route"}))
         gone = self.dir / "gone.pdf"
         pdf_id = add_item(self.c, topic_id, gone, "p1", now=NOW)
-        with mock.patch("pm.api.page_png",
+        with mock.patch("pm.api.study.page_png",
                         side_effect=FileNotFoundError(f"no such file: {gone}")):
             self.assertEqual(self.call("GET", f"/api/items/{pdf_id}/page.png"),
                              (404, {"error": f"no such file: {gone}"}))
@@ -1290,7 +1290,7 @@ class TestApiVersus(ApiCase):
 
     def test_off_and_empty(self):
         self.assertEqual(self.call("GET", "/api/versus"), (200, {"on": False, "board": None}))
-        with mock.patch("pm.api.versus.sync") as sync:
+        with mock.patch("pm.api.work.versus.sync") as sync:
             self.assertEqual(self.call("POST", "/api/versus/sync"),
                              (400, {"error": "set the scoreboard address in Settings first"}))
         sync.assert_not_called()
@@ -1307,7 +1307,7 @@ class TestApiVersus(ApiCase):
             set_setting(conn, "versus_cards", json.dumps(self.REPLY))
             return 2
 
-        with mock.patch("pm.api.versus.sync", side_effect=fake):
+        with mock.patch("pm.api.work.versus.sync", side_effect=fake):
             code, data = self.call("POST", "/api/versus/sync")
         self.assertEqual(code, 200)
         self.assertEqual((data["on"], data["board"]["you"], data["board"]["tally"]), (True, "kel", {"kel": 1, "sam": 0}))
@@ -1319,7 +1319,7 @@ class TestApiVersus(ApiCase):
         def fake(conn, now, url, netrc_path=None):
             set_setting(conn, "versus_cards", json.dumps(self.REPLY))
 
-        with mock.patch("pm.api.versus.sync", side_effect=fake), mock.patch("pm.api.stats.push") as push:
+        with mock.patch("pm.api.work.versus.sync", side_effect=fake), mock.patch("pm.api.plan.stats.push") as push:
             self.assertEqual(self.call("POST", "/api/versus/sync")[1]["site"], "")  # no notes site: nothing to send
             push.assert_not_called()
             set_setting(self.c, "notes_url", "https://x.dev")
@@ -1334,7 +1334,7 @@ class TestApiVersus(ApiCase):
     def test_a_failed_sync_is_a_400_and_keeps_the_old_board(self):
         set_setting(self.c, "versus_url", "https://hub.dev")
         set_setting(self.c, "versus_cards", json.dumps(self.REPLY))
-        with mock.patch("pm.api.versus.sync", side_effect=ValueError("versus failed: HTTP 401")):
+        with mock.patch("pm.api.work.versus.sync", side_effect=ValueError("versus failed: HTTP 401")):
             self.assertEqual(self.call("POST", "/api/versus/sync"), (400, {"error": "versus failed: HTTP 401"}))
         self.assertEqual(self.call("GET", "/api/versus")[1]["board"]["players"], ["kel", "sam"])
 
@@ -1377,7 +1377,7 @@ class TestPhase10Api(ApiCase):
 
     def test_start_opens_links_only_when_asked(self):
         task_id = self.add()
-        with mock.patch("pm.api.open_links", return_value=(2, ["gone ~/x.pdf"])) as opener:
+        with mock.patch("pm.api.tasks.open_links", return_value=(2, ["gone ~/x.pdf"])) as opener:
             self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/start", {"open": True}),
                              (200, {"opened": 2, "skipped": ["gone ~/x.pdf"]}))
             opener.assert_called_once_with(self.c, task_id)
@@ -1387,7 +1387,7 @@ class TestPhase10Api(ApiCase):
 
     def test_a_failing_opener_never_undoes_the_start(self):
         task_id = self.add()
-        with mock.patch("pm.api.open_links", side_effect=ValueError("xdg-open is not installed")):
+        with mock.patch("pm.api.tasks.open_links", side_effect=ValueError("xdg-open is not installed")):
             self.assertEqual(self.call("POST", f"/api/tasks/{task_id}/start", {"open": True})[0], 400)
         self.assertTrue(self.state()["tasks"][0]["running"])
 
@@ -1431,7 +1431,7 @@ class TestPhase10Api(ApiCase):
 
     def test_spot_cards_end_to_end(self):
         self.spot_item()
-        with mock.patch("pm.api.ask", side_effect=lambda conn, prompt: self.change_line_3(prompt)):
+        with mock.patch("pm.api.study.ask", side_effect=lambda conn, prompt: self.change_line_3(prompt)):
             self.assertEqual(self.call("POST", "/api/spot/make", {"n": 1}),
                              (200, {"made": 1, "errors": []}))
         self.assertEqual(self.state()["spots"], 1)
@@ -1466,7 +1466,7 @@ class TestPhase10Api(ApiCase):
 
     def test_spot_make_reports_a_bad_reply_per_item(self):
         item_id = self.spot_item()
-        with mock.patch("pm.api.ask", return_value="nonsense"):
+        with mock.patch("pm.api.study.ask", return_value="nonsense"):
             code, data = self.call("POST", "/api/spot/make", {"n": 1})
         self.assertEqual(code, 200)
         self.assertEqual(data["made"], 0)
@@ -1607,7 +1607,7 @@ class TestExamApi(StudyCase):
         paper = add_paper(self.c, "os", "midsem", NOW, path=self.pdf)
         q = add_question(self.c, origin="paper", ref="1/Q1", prompt="midsem Q1", now=NOW, trust="source",
                          topic_id=self.topic_id, path=self.pdf, locator="p1", paper_id=paper)
-        with mock.patch("pm.api.page_png", return_value=b"\x89PNG"):
+        with mock.patch("pm.api.exams.page_png", return_value=b"\x89PNG"):
             code, raw = self.call("GET", f"/api/questions/{q}/page.png")
         self.assertEqual((code, raw.content_type), (200, "image/png"))
         self.pdf.unlink()

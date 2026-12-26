@@ -123,7 +123,7 @@ class TestVaryCli(CliCase):
         self.pm("topic", "add", "disk", "--course", "os")
         self.pm("q", "add", "A disk has 200 cylinders. How far does the head move?", "--topic", "disk", "--number", "36")
         ask = good()
-        with mock.patch("pm.cli.llm_ask", side_effect=lambda conn, prompt: ask(prompt)):
+        with mock.patch("pm.cli.exams.llm_ask", side_effect=lambda conn, prompt: ask(prompt)):
             self.assertEqual(self.pm("q", "vary", "1"), (0, "3 variants of #1 added, 0 dropped\n"))
         lines = self.pm("q", "ls")[1].splitlines()
         self.assertEqual(sum("  checked  " in line for line in lines), 3)
@@ -141,7 +141,7 @@ class TestPaperDraftCli(CliCase):
         with mock.patch("pm.drafts.outline", return_value=sections), \
                 mock.patch("pm.bank.outline", return_value=sections), \
                 mock.patch("pm.drafts.excerpt", return_value="Q1 (5 marks) What is a TLB?"), \
-                mock.patch("pm.cli.llm_ask", return_value="Q1 | 5 | paging | p1"):
+                mock.patch("pm.cli.exams.llm_ask", return_value="Q1 | 5 | paging | p1"):
             code, out = self.pm("paper", "draft", "1")
         self.assertEqual(code, 0, out)
         self.assertIn("# label | marks | topic | where | answer\n", out)

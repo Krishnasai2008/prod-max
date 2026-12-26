@@ -44,7 +44,7 @@ class TestCli(CliCase):
     def test_done_asks_a_person_how_long_a_forgotten_timer_really_was(self):
         self.pm("add", "x", "--est", "1h")
         self.pm("start", "1")
-        with mock.patch("pm.cli.interactive", return_value=True), mock.patch("builtins.input", side_effect=["soon", "90m"]):
+        with mock.patch("pm.cli.tasks.interactive", return_value=True), mock.patch("builtins.input", side_effect=["soon", "90m"]):
             out = self.pm("done", "1", now="2026-11-10T00:00:00")[1]
         self.assertIn("bad duration", out)
         self.assertIn("1h30m it is", out)
@@ -142,7 +142,7 @@ class TestCli(CliCase):
 
     def test_start_opens_links_and_prints_what_it_skipped(self):
         self.pm("add", "a", "--est", "1h")
-        with mock.patch("pm.cli.open_links", return_value=(2, ["gone ~/x.pdf"])) as opened:
+        with mock.patch("pm.cli.tasks.open_links", return_value=(2, ["gone ~/x.pdf"])) as opened:
             code, out = self.pm("start", "1")
         self.assertEqual(code, 0)
         self.assertTrue(out.endswith("opened 2 links\nskipped: gone ~/x.pdf\n"))
@@ -150,7 +150,7 @@ class TestCli(CliCase):
 
     def test_start_prints_a_single_link_in_the_singular(self):
         self.pm("add", "a", "--est", "1h")
-        with mock.patch("pm.cli.open_links", return_value=(1, [])):
+        with mock.patch("pm.cli.tasks.open_links", return_value=(1, [])):
             code, out = self.pm("start", "1")
         self.assertEqual(code, 0)
         self.assertTrue(out.endswith("opened 1 link\n"))
@@ -165,7 +165,7 @@ class TestCli(CliCase):
         path.write_text("x")
         target = short(str(path.resolve()))
         self.pm("link", "1", str(path))
-        with mock.patch("pm.cli.open_links") as opened:
+        with mock.patch("pm.cli.tasks.open_links") as opened:
             code, out = self.pm("start", "1", "--no-open")
         opened.assert_not_called()
         self.assertEqual((code, out), (0, f"started #1 a\nlinks:\n  {target}\n"))
@@ -200,11 +200,11 @@ class TestCli(CliCase):
                         "llm_cmd not found: no-such-llm",
                         "the llm command took over 120s"):
             with self.subTest(message=message), \
-                    mock.patch("pm.cli.llm_ask", side_effect=ValueError(message)):
+                    mock.patch("pm.cli.model.llm_ask", side_effect=ValueError(message)):
                 self.assertEqual(self.pm("llm", "hi"), (1, f"error: {message}\n"))
 
     def test_llm_joins_the_words_and_prints_the_reply(self):
-        with mock.patch("pm.cli.llm_ask", return_value="pong") as ask:
+        with mock.patch("pm.cli.model.llm_ask", return_value="pong") as ask:
             self.assertEqual(self.pm("llm", "hello", "there"), (0, "pong\n"))
         self.assertEqual(ask.call_args.args[1], "hello there")
 
@@ -220,7 +220,7 @@ class TestAgentCli(CliCase):
         self.pm("set", "agent_daily_calls", "5")
         self.pm("set", "llm_cmd", "my-llm")
         self.assertEqual(self.pm("agent", "add", "ping"), (0, "queued ping #1\n"))
-        with mock.patch("pm.cli.llm_ask", return_value="ok") as ask:
+        with mock.patch("pm.cli.model.llm_ask", return_value="ok") as ask:
             code, out = self.pm("agent", "run")
         self.assertEqual((code, out), (0, "ping #1: ping: ok\n"))
         self.assertEqual(ask.call_args.args[1], "Reply with the word ok.")

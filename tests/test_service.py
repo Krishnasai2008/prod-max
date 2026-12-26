@@ -63,7 +63,7 @@ class TestWindows(CliCase):
     def test_install_status_stop_and_remove(self):
         with mock.patch("pm.service.subprocess.Popen") as popen, mock.patch("pm.service._call", return_value=True), \
                 mock.patch("pm.service.shutil.which", return_value="powershell.exe"), \
-                mock.patch("pm.cli._ping", return_value=False):
+                mock.patch("pm.cli.app._ping", return_value=False):
             code, out = self.pm("watch", "--install")
             self.assertEqual((code, out), (0, "pm-watch starts when you sign in to Windows\nstarted pm-watch\n"))
             popen.assert_called_once()
@@ -96,7 +96,7 @@ class TestLinux(CliCase):
 
     def test_a_stopped_daemon_does_not_read_as_running(self):
         with self.env(), mock.patch("pm.service._call", return_value=True), \
-                mock.patch("pm.service.shutil.which", return_value="/x/pm"), mock.patch("pm.cli._ping", return_value=False):
+                mock.patch("pm.service.shutil.which", return_value="/x/pm"), mock.patch("pm.cli.app._ping", return_value=False):
             self.pm("service", "install", "watch")
             c = connect(default_path())
             set_setting(c, SEEN, "2026-11-09T09:59:55")

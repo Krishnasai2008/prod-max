@@ -37,7 +37,7 @@ class TestCliSpot(CliCase):
 
     def test_make_and_answer_right(self):
         self.reviewed()
-        with mock.patch("pm.cli.llm_ask", side_effect=change_three):
+        with mock.patch("pm.cli.study.llm_ask", side_effect=change_three):
             self.assertEqual(self.pm("spot", "--make", "1"), (0, "made 1 card\n"))
         code, out = self.pm("spot", stdin="80\n3\n")
         self.assertEqual(code, 0)
@@ -51,14 +51,14 @@ class TestCliSpot(CliCase):
 
     def test_answer_wrong(self):
         self.reviewed()
-        with mock.patch("pm.cli.llm_ask", side_effect=change_three):
+        with mock.patch("pm.cli.study.llm_ask", side_effect=change_three):
             self.pm("spot", "--make", "1")
         code, out = self.pm("spot", stdin="80\n2\n")
         self.assertIn("wrong: it was line 3", out)
 
     def test_quitting_answers_nothing(self):
         self.reviewed()
-        with mock.patch("pm.cli.llm_ask", side_effect=change_three):
+        with mock.patch("pm.cli.study.llm_ask", side_effect=change_three):
             self.pm("spot", "--make", "1")
         code, out = self.pm("spot", stdin="q\n")
         self.assertTrue(out.endswith("answered 0\n"))
@@ -72,7 +72,7 @@ class TestCliSpot(CliCase):
 
     def test_a_bad_reply_is_skipped(self):
         self.reviewed()
-        with mock.patch("pm.cli.llm_ask", return_value="nope"):
+        with mock.patch("pm.cli.study.llm_ask", return_value="nope"):
             code, out = self.pm("spot", "--make", "1")
         self.assertEqual(code, 0)
         self.assertEqual(out.splitlines()[0], "made 0 cards")

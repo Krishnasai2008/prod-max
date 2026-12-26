@@ -98,7 +98,7 @@ class TestTemplateDraftCli(CliCase):
         self.pm("topic", "add", "queues", "--course", "os")
         self.pm("q", "add", "Jobs arrive at 8 per hour; the server finishes 12. Minutes in the system?",
                 "--topic", "queues", "--number", "15")
-        with mock.patch("pm.cli.llm_ask", return_value=DRAFT):
+        with mock.patch("pm.cli.exams.llm_ask", return_value=DRAFT):
             code, out = self.pm("template", "draft", "1")
         self.assertEqual(code, 0, out)
         lines = out.splitlines()

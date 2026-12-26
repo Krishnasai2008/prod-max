@@ -21,7 +21,7 @@ line-length = 160
 select = ["E9", "F", "PLE", "B006", "B008", "B018", "B904"]
 
 [tool.setuptools]
-packages = ["pm", "pm.generators"]
+packages = ["pm", "pm.api", "pm.cli", "pm.generators"]
 
 [tool.setuptools.package-data]
 pm = ["ui/*", "lh_plugin/dist/*"]

@@ -68,8 +68,8 @@ class TestBugsCli(CliCase):
         self.assertEqual(self.pm("run", "--")[0], 1)
 
     def test_keyboard_interrupt_is_not_logged(self):
-        with mock.patch("pm.cli.snapshot", return_value=None), \
-                mock.patch("pm.cli.subprocess.run", side_effect=KeyboardInterrupt):
+        with mock.patch("pm.cli.work.snapshot", return_value=None), \
+                mock.patch("pm.cli.work.subprocess.run", side_effect=KeyboardInterrupt):
             code, out = self.pm("run", "--", "x")
         self.assertEqual((code, out), (130, ""))
         self.assertEqual(self.pm("bugs")[1], "no bugs yet\n")

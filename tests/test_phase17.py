@@ -296,8 +296,8 @@ class TestEveryday(CliCase):
         for origin, private, warned in (("git@github.com:me/site.git", False, True), ("https://github.com/me/site", False, True),
                                         ("https://github.com/me/site", True, False), ("https://gitlab.com/me/site", False, False)):
             answer.return_value.__enter__.return_value.read.return_value = json.dumps({"private": private}).encode()
-            with self.subTest(origin=origin, private=private), mock.patch("pm.cli.urlopen", answer), \
-                    mock.patch("pm.cli.subprocess.run", return_value=mock.Mock(stdout=origin + "\n")):
+            with self.subTest(origin=origin, private=private), mock.patch("pm.cli.app.urlopen", answer), \
+                    mock.patch("pm.cli.app.subprocess.run", return_value=mock.Mock(stdout=origin + "\n")):
                 self.assertEqual("your notes are in me/site, which everyone can read" in self.pm("doctor")[1], warned)
 
     def test_doctor(self):
